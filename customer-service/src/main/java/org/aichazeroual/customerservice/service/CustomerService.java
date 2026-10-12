@@ -1,6 +1,7 @@
 package org.aichazeroual.customerservice.service;
 
 import org.aichazeroual.customerservice.entities.Customer;
+import org.aichazeroual.customerservice.exceptions.CustomerNotFoundException;
 import org.aichazeroual.customerservice.repository.CustomerRepository;
 import org.springframework.stereotype.Service;
 
@@ -18,7 +19,7 @@ public class CustomerService {
     }
 
     public Customer findCustomerById(Long id) {
-        return customerRepository.findById(id).orElseThrow(()-> new RuntimeException("Customer not found"));
+        return customerRepository.findById(id).orElseThrow(() -> new CustomerNotFoundException(id));
     }
 
     public Customer saveCustomer(Customer customer) {
