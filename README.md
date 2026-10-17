@@ -67,14 +67,36 @@ Chaque compte renvoyé par `ebank-service` contient maintenant le champ `custome
 - Dépendance : `spring-cloud-starter-openfeign` (Spring Cloud `2025.1.3`) et `@EnableFeignClients`.
 - URL du client : propriété `customer-service.url=http://localhost:8056` (temporaire, elle sera
   remplacée par le nom du service quand Eureka sera ajouté).
-- `GET /accounts` fait un seul appel à `GET /customers` pour tous les comptes.
+- `GET /accounts` fait un appel à `customer-service` par client distinct.
 - Si le client n'existe pas (404 côté `customer-service`), le compte est renvoyé avec `"customer": null`.
-- Il faut démarrer `customer-service` avant d'appeler `ebank-service` : sans lui, l'appel échoue
-  (ce cas sera géré par le circuit breaker à l'étape suivante).
 
 Exemple : `GET http://localhost:8057/customers/2/accounts`
 
 ![Comptes d'un client avec ses informations](docs/images/feign-customer-accounts.png)
+
+## Étape 3 : tolérance aux pannes avec Resilience4J
+
+Les appels Feign passent par un **circuit breaker** Resilience4J
+(`spring-cloud-starter-circuitbreaker-resilience4j`, `spring.cloud.openfeign.circuitbreaker.enabled=true`).
+Si `customer-service` est arrêté, `ebank-service` continue de répondre : le client est remplacé par
+`{"name": "Not available", "email": "Not available"}` grâce au
+[`CustomerRestClientFallbackFactory`](ebank-service/src/main/java/org/aichazeroual/ebankservice/clients/CustomerRestClientFallbackFactory.java).
+
+Configuration (`application.properties`) : fenêtre de 4 appels, circuit ouvert si 50 % d'échecs
+(après au moins 2 appels), 15 s avant de retenter (état half-open), 2 appels de test.
+
+Un **404** de `customer-service` (client inconnu) n'est pas une panne : il est ignoré par le circuit
+breaker et donne `"customer": null`.
+
+Scénario testé :
+1. les deux services tournent : les comptes contiennent le vrai client ;
+2. on arrête `customer-service` : les réponses contiennent `Not available`, et après quelques échecs
+   le circuit s'ouvre (`CallNotPermittedException` dans les logs d'`ebank-service`) ;
+3. on relance `customer-service` et on attend 15 s : le circuit se referme et les vrais clients reviennent.
+
+Réponse de `GET http://localhost:8057/customers/2/accounts` avec `customer-service` arrêté :
+
+![Réponse de repli avec customer-service arrêté](docs/images/circuit-breaker-fallback.png)
 
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

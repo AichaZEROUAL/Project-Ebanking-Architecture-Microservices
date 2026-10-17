@@ -9,10 +9,9 @@ import org.aichazeroual.ebankservice.repository.BankAccountRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 public class BankAccountService {
@@ -27,10 +26,10 @@ public class BankAccountService {
 
     public List<BankAccount> getAllAccounts() {
         List<BankAccount> accounts = bankAccountRepository.findAll();
-        // a single call to customer-service for all accounts
-        Map<Long, Customer> customers = customerRestClient.allCustomers().stream()
-                .collect(Collectors.toMap(Customer::getId, Function.identity()));
-        accounts.forEach(account -> account.setCustomer(customers.get(account.getCustomerId())));
+        // one call per distinct customer, so that each one gets its own fallback if needed
+        Map<Long, Customer> customers = new HashMap<>();
+        accounts.forEach(account -> account.setCustomer(
+                customers.computeIfAbsent(account.getCustomerId(), this::findCustomer)));
         return accounts;
     }
 
