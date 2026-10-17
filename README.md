@@ -183,5 +183,29 @@ call getCustomerById({"id":2}) -> {"id":2,"name":"Mohamed","email":"Mohamed@gmai
 call createCustomer({"name":"Test MCP","email":"mcp@test.com"}) -> {"id":4,"name":"Test MCP","email":"mcp@test.com"}
 ```
 
+## Étape 2 : ebank-service exposé via MCP
+
+`ebank-service` devient lui aussi un serveur MCP (même configuration que `customer-service`,
+endpoint `http://localhost:8057/mcp`). Les outils
+([`BankAccountTools`](ebank-service/src/main/java/org/aichazeroual/ebankservice/mcp/BankAccountTools.java))
+renvoient les comptes avec leur client, récupéré par OpenFeign :
+
+| Outil | Description |
+|---|---|
+| `getAllAccounts` | Liste des comptes |
+| `getAccountById` | Un compte par son id (UUID) |
+| `getAccountsByCustomerId` | Comptes d'un client |
+| `createAccount` | Ouverture d'un compte (solde, devise, type, id du client) |
+
+Test avec le même client MCP minimal (les trois services doivent tourner : `discovery-service`,
+`customer-service`, `ebank-service`) :
+
+```
+server: {"name":"ebank-mcp-server","version":"1.0.0"} protocol: 2025-06-18
+tools: getAllAccounts, getAccountsByCustomerId, getAccountById, createAccount
+call getAccountsByCustomerId({"customerId":2}) -> [{"accountId":"4503b0f5-...","balance":7018.54,"currency":"MAD","type":"CURRENT_ACCOUNT","customerId":2,"customer":{"id":2,"name":"Mohamed",...}}, ...]
+call createAccount({"balance":2500,"currency":"MAD","type":"SAVINGS_ACCOUNT","customerId":3}) -> {"accountId":"cf050e9f-...","balance":2500,"customerId":3,"customer":{"id":3,"name":"Imane",...}}
+```
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
