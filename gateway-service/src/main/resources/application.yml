@@ -5,6 +5,13 @@ spring:
     gateway:
       server:
         webflux:
+          # the Angular frontend (another origin) calls the gateway from the browser
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowed-origins: "http://localhost:4200"
+                allowed-methods: "*"
+                allowed-headers: "*"
           routes:
             # most specific route first: the accounts of a customer live in ebank-service
             - id: customer-accounts

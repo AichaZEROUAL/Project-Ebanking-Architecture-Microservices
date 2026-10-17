@@ -313,5 +313,36 @@ Test en message privé :
 
 ![Conversation avec le bot Discord](docs/images/discord-test.png)
 
+---
+
+# Partie 3 : frontend Angular
+
+## Étape 1 : projet Angular, Bootstrap et CORS
+
+[`ebank-frontend`](ebank-frontend) est une application **Angular 22** (composants standalone) qui
+appellera le backend uniquement à travers la gateway (`http://localhost:8888`).
+
+- **Bootstrap 5 et Bootstrap Icons** sont installés avec npm et déclarés dans
+  [`angular.json`](ebank-frontend/angular.json) (feuilles de style, et `bootstrap.bundle.min.js` pour le menu
+  repliable de la navbar).
+- **Navbar** ([`app.html`](ebank-frontend/src/app/app.html)) avec deux pages routées :
+  `/accounts` (liste des comptes) et `/chatbot` (assistant), contenus à venir aux étapes suivantes.
+- **CORS** : le navigateur bloque les appels de `http://localhost:4200` vers `http://localhost:8888` (autre
+  origine). La gateway autorise donc cette origine
+  ([`application.yml`](gateway-service/src/main/resources/application.yml), `globalcors`).
+  Les services n'ont pas besoin de CORS : le navigateur ne les appelle jamais directement.
+
+Lancer le frontend (le backend doit tourner pour les prochaines étapes) :
+
+```powershell
+cd ebank-frontend
+npm install
+npm start
+```
+
+L'application est servie sur `http://localhost:4200`.
+
+![Navbar et page Accounts](docs/images/angular-navbar.png)
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
