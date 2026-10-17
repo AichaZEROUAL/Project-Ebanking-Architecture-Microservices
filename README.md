@@ -153,5 +153,35 @@ Chaque service expose sa documentation interactive (« Try it out ») :
 
 ![Test Swagger de ebank-service](docs/images/swagger-test-accounts.png)
 
+---
+
+# Partie 2 : agent IA et MCP
+
+## Étape 1 : customer-service exposé via MCP
+
+`customer-service` est maintenant aussi un **serveur MCP** (Spring AI `2.1.0`,
+`spring-ai-starter-mcp-server-webmvc`, transport Streamable HTTP) : les fonctionnalités du service
+deviennent des outils qu'un agent IA peut appeler.
+
+- Endpoint MCP : `http://localhost:8056/mcp`
+- Outils ([`CustomerTools`](customer-service/src/main/java/org/aichazeroual/customerservice/mcp/CustomerTools.java)) :
+
+| Outil | Description |
+|---|---|
+| `getAllCustomers` | Liste des clients |
+| `getCustomerById` | Un client par son id |
+| `createCustomer` | Création d'un client (nom, email) |
+
+L'API REST et Swagger-UI continuent de fonctionner à l'identique.
+
+Test avec un client MCP minimal (`initialize`, `tools/list`, `tools/call`) :
+
+```
+server: {"name":"customer-mcp-server","version":"1.0.0"} protocol: 2025-06-18
+tools: getCustomerById, getAllCustomers, createCustomer
+call getCustomerById({"id":2}) -> {"id":2,"name":"Mohamed","email":"Mohamed@gmail.com"}
+call createCustomer({"name":"Test MCP","email":"mcp@test.com"}) -> {"id":4,"name":"Test MCP","email":"mcp@test.com"}
+```
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
