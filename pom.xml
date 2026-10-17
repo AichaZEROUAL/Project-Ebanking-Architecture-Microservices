@@ -13,6 +13,8 @@
     <description>E-banking micro-services</description>
 
     <modules>
+        <module>discovery-service</module>
+        <module>gateway-service</module>
         <module>customer-service</module>
         <module>ebank-service</module>
     </modules>

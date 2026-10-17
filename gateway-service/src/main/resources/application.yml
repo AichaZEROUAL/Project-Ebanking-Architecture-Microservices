@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: gateway-service
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            # most specific route first: the accounts of a customer live in ebank-service
+            - id: customer-accounts
+              uri: lb://ebank-service
+              predicates:
+                - Path=/customers/*/accounts
+            - id: customer-service
+              uri: lb://customer-service
+              predicates:
+                - Path=/customers/**
+            - id: ebank-service
+              uri: lb://ebank-service
+              predicates:
+                - Path=/accounts/**
+
+server:
+  port: 8888
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka

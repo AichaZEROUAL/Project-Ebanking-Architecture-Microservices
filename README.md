@@ -6,6 +6,8 @@ Application e-banking en architecture micro-services (Spring Boot 4.1, Spring Cl
 
 | Service | Port | Rôle |
 |---|---|---|
+| `discovery-service` | 8761 | Annuaire Eureka |
+| `gateway-service` | 8888 | Point d'entrée unique (Spring Cloud Gateway) |
 | `customer-service` | 8056 | Gestion des clients |
 | `ebank-service` | 8057 | Gestion des comptes bancaires |
 
@@ -65,8 +67,8 @@ Chaque compte renvoyé par `ebank-service` contient maintenant le champ `custome
 (`@Transient`, jamais stocké en base) récupéré auprès de `customer-service`.
 
 - Dépendance : `spring-cloud-starter-openfeign` (Spring Cloud `2025.1.3`) et `@EnableFeignClients`.
-- URL du client : propriété `customer-service.url=http://localhost:8056` (temporaire, elle sera
-  remplacée par le nom du service quand Eureka sera ajouté).
+- URL du client : propriété `customer-service.url=http://localhost:8056` (remplacée à l'étape 4 par
+  le nom du service, résolu via Eureka).
 - `GET /accounts` fait un appel à `customer-service` par client distinct.
 - Si le client n'existe pas (404 côté `customer-service`), le compte est renvoyé avec `"customer": null`.
 
@@ -97,6 +99,43 @@ Scénario testé :
 Réponse de `GET http://localhost:8057/customers/2/accounts` avec `customer-service` arrêté :
 
 ![Réponse de repli avec customer-service arrêté](docs/images/circuit-breaker-fallback.png)
+
+## Étape 4 : discovery-service (Eureka)
+
+[`discovery-service`](discovery-service) est un serveur Eureka (`@EnableEurekaServer`, port 8761).
+`customer-service` et `ebank-service` s'y enregistrent au démarrage
+(`eureka.client.service-url.defaultZone=http://localhost:8761/eureka`).
+
+Le client Feign n'utilise plus d'URL : `@FeignClient(name = "customer-service")` est résolu
+par l'annuaire (la propriété `customer-service.url` a été supprimée).
+
+**Ordre de démarrage :** `discovery-service`, puis `customer-service` et `ebank-service`.
+Après le démarrage, il faut attendre environ 30 s pour que l'annuaire soit propagé aux clients.
+
+Dashboard : `http://localhost:8761`
+
+![Dashboard Eureka](docs/images/eureka-dashboard.png)
+
+## Étape 5 : gateway-service
+
+[`gateway-service`](gateway-service) (Spring Cloud Gateway, port 8888) est le point d'entrée unique.
+Il s'enregistre dans Eureka et route les requêtes vers les services avec `lb://nom-du-service`
+(routes dans [`application.yml`](gateway-service/src/main/resources/application.yml)) :
+
+| Requête sur `http://localhost:8888` | Service appelé |
+|---|---|
+| `/customers/{id}/accounts` | `ebank-service` |
+| `/customers/**` | `customer-service` |
+| `/accounts/**` | `ebank-service` |
+
+La route `/customers/*/accounts` est déclarée en premier : l'ordre compte, sinon `customer-service`
+recevrait aussi cette requête.
+
+**Ordre de démarrage :** `discovery-service`, puis `customer-service`, `ebank-service` et `gateway-service`.
+
+Exemple : `GET http://localhost:8888/customers/2/accounts`
+
+![Requête passant par la gateway](docs/images/gateway-customer-accounts.png)
 
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
