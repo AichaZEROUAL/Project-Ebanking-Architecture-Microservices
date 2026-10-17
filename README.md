@@ -284,5 +284,34 @@ Test dans Telegram (le bot a répondu avec les vraies données, et a compris « 
 
 ![Conversation avec le bot Telegram](docs/images/telegram-test.png)
 
+## Étape 6 : chatbot Discord
+
+Le [`DiscordBot`](ai-agent/src/main/java/org/aichazeroual/aiagent/discord/DiscordBot.java) utilise la
+bibliothèque [JDA](https://github.com/discord-jda/JDA) et la même logique que le bot Telegram : le message est
+transmis à l'agent (outils MCP des micro-services), puis la réponse est renvoyée dans la conversation.
+
+- Il répond aux **messages privés** et aux messages d'un salon qui le **mentionnent**
+  (`@E-Bank Assistant quels sont les clients ?`) ; il ignore les autres messages et les autres bots.
+  Dans ces deux cas Discord fournit le texte du message sans l'option privilégiée *Message Content Intent*.
+- Une mémoire de conversation par salon et par utilisateur ; les réponses longues sont découpées
+  (limite de 2000 caractères).
+- Le bot ne démarre que si `discord.bot.token` est défini ; le token n'apparaît jamais dans les logs.
+
+**Créer le bot :**
+1. Sur https://discord.com/developers/applications, *New Application*.
+2. Menu *Bot* > *Reset Token* : copier le **token** dans `ai-agent/secrets.properties`
+   (ignoré par git, voir [`secrets.properties.example`](ai-agent/secrets.properties.example)), sur sa propre ligne :
+   ```
+   discord.bot.token=...
+   ```
+3. Menu *OAuth2* > *URL Generator* : scope `bot`, permissions *View Channels*, *Send Messages* et
+   *Read Message History*. Ouvrir l'URL générée pour inviter le bot sur un serveur.
+
+Le log affiche `Discord bot started: <nom du bot>` au démarrage de `ai-agent`.
+
+Test en message privé :
+
+![Conversation avec le bot Discord](docs/images/discord-test.png)
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

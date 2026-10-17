@@ -4,7 +4,7 @@ import org.aichazeroual.aiagent.AiAgent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.ParameterizedTypeReference;
@@ -20,7 +20,7 @@ import java.util.Map;
  * needed), asks the AI agent and sends the answer back. Active only when telegram.bot.token is set.
  */
 @Component
-@ConditionalOnProperty(name = "telegram.bot.token")
+@ConditionalOnExpression("!'${telegram.bot.token:}'.isBlank()")
 public class TelegramBot {
     private static final Logger log = LoggerFactory.getLogger(TelegramBot.class);
     private static final int MAX_MESSAGE_LENGTH = 4000; // Telegram limit is 4096 characters

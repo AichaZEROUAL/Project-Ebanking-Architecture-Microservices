@@ -9,7 +9,10 @@ import org.springframework.test.context.TestPropertySource;
 @SpringBootTest
 @TestPropertySource(properties = {
         "spring.ai.google.genai.api-key=test-key",
-        "spring.ai.mcp.client.enabled=false"
+        "spring.ai.mcp.client.enabled=false",
+        // never start the real bots from a test, even if secrets.properties contains their tokens
+        "telegram.bot.token=",
+        "discord.bot.token="
 })
 class AiAgentApplicationTests {
 

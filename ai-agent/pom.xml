@@ -31,6 +31,19 @@
             <artifactId>spring-ai-starter-mcp-client</artifactId>
         </dependency>
         <dependency>
+            <!-- JDA: Discord API client -->
+            <groupId>net.dv8tion</groupId>
+            <artifactId>JDA</artifactId>
+            <version>6.7.0</version>
+            <exclusions>
+                <exclusion>
+                    <!-- voice support, not needed for a text chatbot -->
+                    <groupId>club.minnced</groupId>
+                    <artifactId>opus-java</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
