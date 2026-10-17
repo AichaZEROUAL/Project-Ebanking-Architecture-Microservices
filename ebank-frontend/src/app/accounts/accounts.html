@@ -1,2 +1,62 @@
-<h2 class="mb-3"><i class="bi bi-wallet2 me-2"></i>Accounts</h2>
-<p class="text-muted">The list of the bank accounts will be displayed here.</p>
+<div class="d-flex align-items-center mb-3">
+  <h2 class="mb-0"><i class="bi bi-wallet2 me-2"></i>Accounts</h2>
+  @if (loading.isLoading()) {
+    <div class="spinner-border spinner-border-sm text-primary ms-3" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+  }
+  <button class="btn btn-outline-secondary btn-sm ms-auto" type="button"
+          (click)="reload()" [disabled]="loading.isLoading()">
+    <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+  </button>
+</div>
+
+@if (result$ | async; as result) {
+  @if (result.state === 'ERROR') {
+    <div class="alert alert-danger" role="alert">
+      <i class="bi bi-exclamation-triangle me-2"></i>{{ result.errorMessage }}
+    </div>
+  } @else {
+    @if (result.data.length === 0) {
+      <div class="alert alert-info" role="alert">There is no bank account yet.</div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-striped align-middle">
+          <thead>
+            <tr>
+              <th>Account</th>
+              <th>Type</th>
+              <th class="text-end">Balance</th>
+              <th>Created</th>
+              <th>Customer</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (account of result.data; track account.accountId) {
+              <tr>
+                <td><code>{{ account.accountId.substring(0, 8) }}</code></td>
+                <td>
+                  <span class="badge"
+                        [class.text-bg-primary]="account.type === 'CURRENT_ACCOUNT'"
+                        [class.text-bg-success]="account.type === 'SAVINGS_ACCOUNT'">
+                    {{ account.type === 'CURRENT_ACCOUNT' ? 'Current' : 'Savings' }}
+                  </span>
+                </td>
+                <td class="text-end">{{ account.balance | number: '1.2-2' }} {{ account.currency }}</td>
+                <td>{{ account.createdAt | date: 'dd/MM/yyyy' }}</td>
+                <td>
+                  @if (account.customer) {
+                    {{ account.customer.name }}
+                    <small class="text-muted">{{ account.customer.email }}</small>
+                  } @else {
+                    <span class="text-muted">Unknown customer ({{ account.customerId }})</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}

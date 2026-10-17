@@ -344,5 +344,35 @@ L'application est servie sur `http://localhost:4200`.
 
 ![Navbar et page Accounts](docs/images/angular-navbar.png)
 
+## Étape 2 : la page Accounts (appel du backend, erreurs, spinner)
+
+La page `/accounts` affiche les comptes renvoyés par `GET http://localhost:8888/accounts`
+(comptes avec leur client). Tous les appels passent par la gateway ; son URL est dans
+[`config.ts`](ebank-frontend/src/app/config.ts).
+
+- **Modèles** : [`Account` et `Customer`](ebank-frontend/src/app/model/account.model.ts) reprennent le JSON
+  d'`ebank-service` (`customer` vaut `null` si le client est inconnu) ;
+  [`DataState`](ebank-frontend/src/app/model/data-state.model.ts) représente le résultat d'un appel :
+  les données (`LOADED`) ou le message à afficher (`ERROR`).
+- **Gestion des erreurs** : [`AccountsService`](ebank-frontend/src/app/services/accounts.service.ts) transforme
+  toute erreur HTTP en état `ERROR` avec `catchError` ; la page affiche une alerte (serveur injoignable, ou
+  code d'erreur renvoyé).
+- **Spinner par intercepteur** : le
+  [`loadingInterceptor`](ebank-frontend/src/app/interceptors/loading.interceptor.ts) signale au
+  [`LoadingService`](ebank-frontend/src/app/services/loading.service.ts) chaque requête HTTP en cours (réussie,
+  en erreur ou annulée) ; la page affiche un spinner tant qu'il y en a au moins une. Un intercepteur évite de
+  répéter ce code dans chaque composant.
+- Le bouton **Refresh** recharge la liste.
+
+Tests : `npm test` (7 tests : table, spinner, erreurs réseau et serveur, bouton Refresh).
+
+Page avec le backend démarré (donc le CORS fonctionne dans un vrai navigateur) :
+
+![Page Accounts](docs/images/angular-accounts.png)
+
+Page avec la gateway arrêtée :
+
+![Erreur : serveur injoignable](docs/images/angular-accounts-error.png)
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
