@@ -137,5 +137,21 @@ Exemple : `GET http://localhost:8888/customers/2/accounts`
 
 ![Requête passant par la gateway](docs/images/gateway-customer-accounts.png)
 
+## Étape 6 : tests avec Swagger-UI
+
+Chaque service expose sa documentation interactive (« Try it out ») :
+
+- `http://localhost:8056/swagger-ui/index.html` (customer-service)
+- `http://localhost:8057/swagger-ui/index.html` (ebank-service)
+
+`GET /customers/{id}` avec `id = 1` sur customer-service :
+
+![Test Swagger de customer-service](docs/images/swagger-test-customer.png)
+
+`GET /customers/{customerId}/accounts` avec `customerId = 2` sur ebank-service
+(les comptes contiennent le client récupéré par OpenFeign) :
+
+![Test Swagger de ebank-service](docs/images/swagger-test-accounts.png)
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
