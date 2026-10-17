@@ -57,5 +57,24 @@ Swagger-UI : `http://localhost:8057/swagger-ui/index.html`
 
 ![Liste des comptes](docs/images/ebank-accounts.png)
 
+## Étape 2 : communication avec OpenFeign
+
+`ebank-service` appelle `customer-service` grâce à un client déclaratif OpenFeign
+([`CustomerRestClient`](ebank-service/src/main/java/org/aichazeroual/ebankservice/clients/CustomerRestClient.java)).
+Chaque compte renvoyé par `ebank-service` contient maintenant le champ `customer`
+(`@Transient`, jamais stocké en base) récupéré auprès de `customer-service`.
+
+- Dépendance : `spring-cloud-starter-openfeign` (Spring Cloud `2025.1.3`) et `@EnableFeignClients`.
+- URL du client : propriété `customer-service.url=http://localhost:8056` (temporaire, elle sera
+  remplacée par le nom du service quand Eureka sera ajouté).
+- `GET /accounts` fait un seul appel à `GET /customers` pour tous les comptes.
+- Si le client n'existe pas (404 côté `customer-service`), le compte est renvoyé avec `"customer": null`.
+- Il faut démarrer `customer-service` avant d'appeler `ebank-service` : sans lui, l'appel échoue
+  (ce cas sera géré par le circuit breaker à l'étape suivante).
+
+Exemple : `GET http://localhost:8057/customers/2/accounts`
+
+![Comptes d'un client avec ses informations](docs/images/feign-customer-accounts.png)
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

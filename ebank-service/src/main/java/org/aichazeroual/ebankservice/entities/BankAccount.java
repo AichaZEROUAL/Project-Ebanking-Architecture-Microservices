@@ -6,6 +6,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Transient;
+import org.aichazeroual.ebankservice.model.Customer;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -27,4 +29,7 @@ public class BankAccount {
     private AccountType type;
     /** Identifier of the owner in customer-service. */
     private Long customerId;
+    /** Fetched from customer-service through OpenFeign, never persisted. */
+    @Transient
+    private Customer customer;
 }
