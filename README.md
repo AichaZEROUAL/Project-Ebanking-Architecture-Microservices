@@ -207,5 +207,55 @@ call getAccountsByCustomerId({"customerId":2}) -> [{"accountId":"4503b0f5-...","
 call createAccount({"balance":2500,"currency":"MAD","type":"SAVINGS_ACCOUNT","customerId":3}) -> {"accountId":"cf050e9f-...","balance":2500,"customerId":3,"customer":{"id":3,"name":"Imane",...}}
 ```
 
+## Étape 3 : l'agent IA (`ai-agent`)
+
+[`ai-agent`](ai-agent) (port 8060) est un chatbot basé sur **Spring AI** et le modèle **Gemini**
+(`spring-ai-starter-model-google-genai`, modèle `gemini-3.5-flash-lite`).
+Le [`AiAgent`](ai-agent/src/main/java/org/aichazeroual/aiagent/AiAgent.java) est un `ChatClient` avec un
+prompt système d'assistant e-banking. Il est relié aux micro-services par MCP (étape 4).
+
+| Méthode | URL | Description |
+|---|---|---|
+| GET | `/chat?question=...` | Pose une question à l'agent |
+
+**Clé API :** elle n'est jamais dans le code ni dans git. Copier
+[`ai-agent/secrets.properties.example`](ai-agent/secrets.properties.example) en
+`ai-agent/secrets.properties` (ignoré par git) et y mettre sa clé Gemini
+(créée sur https://aistudio.google.com/apikey) :
+
+```
+spring.ai.google.genai.api-key=...
+```
+
+Test : `GET http://localhost:8060/chat?question=Bonjour, qui es-tu ?`
+
+```
+Bonjour ! Je suis l'assistant virtuel de votre application e-banking.
+Je suis là pour vous aider à répondre à vos questions concernant les clients et les comptes bancaires.
+```
+
+## Étape 4 : le chatbot connecté aux micro-services par MCP
+
+`ai-agent` est aussi un **client MCP** (`spring-ai-starter-mcp-client`, transport Streamable HTTP).
+Au démarrage il se connecte aux serveurs MCP de `customer-service` (`http://localhost:8056/mcp`) et
+d'`ebank-service` (`http://localhost:8057/mcp`), découvre leurs 7 outils et les donne au `ChatClient`
+([`AiAgent`](ai-agent/src/main/java/org/aichazeroual/aiagent/AiAgent.java)). Le modèle décide
+lui-même quand les appeler : le chatbot répond avec les vraies données, il n'invente rien.
+
+**Ordre de démarrage :** `discovery-service`, `customer-service`, `ebank-service` (attendre environ
+30 s), puis `ai-agent`. Les serveurs MCP doivent tourner avant l'agent. La gateway n'est pas utilisée
+par l'agent.
+
+Test avec un client REST (`GET /chat?question=...`) :
+
+| Question | Réponse de l'agent |
+|---|---|
+| Quels sont les clients de la banque ? | La liste des 3 clients (Aicha, Mohamed, Imane) avec id et email |
+| Quels sont les comptes de Mohamed et leurs soldes ? | Son compte courant et son compte épargne avec les soldes réels |
+| Ouvre un compte épargne de 3000 MAD pour Imane | Compte créé : il apparaît ensuite dans `GET /customers/3/accounts` d'ebank-service |
+| Quels sont les comptes du client numéro 999 ? | « Le client numéro 999 n'existe pas » |
+
+![Réponse du chatbot dans le navigateur](docs/images/chat-mcp-accounts.png)
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

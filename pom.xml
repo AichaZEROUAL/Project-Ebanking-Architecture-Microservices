@@ -17,5 +17,6 @@
         <module>gateway-service</module>
         <module>customer-service</module>
         <module>ebank-service</module>
+        <module>ai-agent</module>
     </modules>
 </project>
