@@ -1,11 +1,19 @@
 package org.aichazeroual.aiagent;
 
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-/** The banking assistant: a ChatClient with a system prompt and the MCP tools of the micro-services. */
+import java.util.UUID;
+
+/**
+ * The banking assistant: a ChatClient with a system prompt, a conversation memory
+ * and the MCP tools of the micro-services.
+ */
 @Component
 public class AiAgent {
     private static final String SYSTEM_PROMPT = """
@@ -15,6 +23,7 @@ public class AiAgent {
             accounts or balances. To find the accounts of a customer given by name, first look the
             customer up to get its id.
             Answer in the language of the user, briefly and politely.
+            Write plain text: no markdown, no bold, no tables.
             If a tool fails or the information does not exist, say so.
             """;
 
@@ -22,14 +31,24 @@ public class AiAgent {
 
     // ObjectProvider: the agent still starts (without tools) when the MCP client is disabled
     public AiAgent(ChatClient.Builder chatClientBuilder, ObjectProvider<ToolCallbackProvider> mcpTools) {
-        chatClientBuilder.defaultSystem(SYSTEM_PROMPT);
+        ChatMemory chatMemory = MessageWindowChatMemory.builder().maxMessages(20).build();
+        chatClientBuilder
+                .defaultSystem(SYSTEM_PROMPT)
+                .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build());
         mcpTools.orderedStream().forEach(provider -> chatClientBuilder.defaultToolCallbacks(provider));
         this.chatClient = chatClientBuilder.build();
     }
 
+    /** One-shot question: no memory is kept between two calls. */
     public String askAgent(String question) {
+        return askAgent(question, UUID.randomUUID().toString());
+    }
+
+    /** Question inside a conversation: the agent remembers the previous messages of the same id. */
+    public String askAgent(String question, String conversationId) {
         return chatClient.prompt()
                 .user(question)
+                .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, conversationId))
                 .call()
                 .content();
     }

@@ -257,5 +257,32 @@ Test avec un client REST (`GET /chat?question=...`) :
 
 ![Réponse du chatbot dans le navigateur](docs/images/chat-mcp-accounts.png)
 
+## Étape 5 : chatbot Telegram
+
+Le [`TelegramBot`](ai-agent/src/main/java/org/aichazeroual/aiagent/telegram/TelegramBot.java) relie un bot
+Telegram à l'agent. Il interroge l'API Telegram en continu (*long polling*) : aucune URL publique ni
+tunnel n'est nécessaire. Chaque message texte est transmis à l'agent, qui utilise les outils MCP des
+micro-services, puis la réponse est renvoyée dans la conversation.
+
+- Chaque conversation Telegram a sa propre **mémoire** (20 derniers messages) : on peut demander
+  « Et les comptes du premier ? » après avoir listé les clients.
+- `/start` affiche un message d'accueil ; les réponses longues sont découpées (limite Telegram).
+- Le bot ne démarre que si `telegram.bot.token` est défini ; le token n'apparaît jamais dans les logs.
+
+**Créer le bot :** sur Telegram, écrire à **@BotFather**, envoyer `/newbot`, choisir un nom puis un
+username finissant par `bot`. BotFather renvoie le **token**, à ajouter dans `ai-agent/secrets.properties`
+(ignoré par git, voir [`secrets.properties.example`](ai-agent/secrets.properties.example)) :
+
+```
+telegram.bot.token=...
+```
+
+Démarrer ensuite les services dans l'ordre habituel puis `ai-agent` : le log affiche
+`Telegram bot started: @nom_du_bot`.
+
+Test dans Telegram (le bot a répondu avec les vraies données, et a compris « le premier » grâce à la mémoire) :
+
+![Conversation avec le bot Telegram](docs/images/telegram-test.png)
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
