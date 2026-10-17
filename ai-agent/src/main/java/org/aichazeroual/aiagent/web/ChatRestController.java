@@ -13,8 +13,16 @@ public class ChatRestController {
         this.aiAgent = aiAgent;
     }
 
+    /**
+     * Without conversationId the question is answered alone; with a conversationId the agent
+     * remembers the previous questions of the same conversation. The answer is markdown.
+     */
     @GetMapping("/chat")
-    public String chat(@RequestParam String question) {
-        return aiAgent.askAgent(question);
+    public String chat(@RequestParam String question,
+                       @RequestParam(required = false) String conversationId) {
+        if (conversationId == null || conversationId.isBlank()) {
+            return aiAgent.askAgent(question);
+        }
+        return aiAgent.askAgent(question, "web-" + conversationId, AiAgent.Format.MARKDOWN);
     }
 }

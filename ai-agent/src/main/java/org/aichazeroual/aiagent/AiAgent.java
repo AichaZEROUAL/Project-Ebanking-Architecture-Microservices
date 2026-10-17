@@ -23,9 +23,13 @@ public class AiAgent {
             accounts or balances. To find the accounts of a customer given by name, first look the
             customer up to get its id.
             Answer in the language of the user, briefly and politely.
-            Write plain text: no markdown, no bold, no tables.
             If a tool fails or the information does not exist, say so.
             """;
+    private static final String PLAIN_TEXT = "Write plain text: no markdown, no bold, no tables.";
+    private static final String MARKDOWN = "Format the answer in markdown when it helps (lists, bold, tables).";
+
+    /** How the answer is displayed: chat apps such as Telegram show markdown symbols as they are. */
+    public enum Format { PLAIN_TEXT, MARKDOWN }
 
     private final ChatClient chatClient;
 
@@ -41,12 +45,14 @@ public class AiAgent {
 
     /** One-shot question: no memory is kept between two calls. */
     public String askAgent(String question) {
-        return askAgent(question, UUID.randomUUID().toString());
+        return askAgent(question, UUID.randomUUID().toString(), Format.MARKDOWN);
     }
 
     /** Question inside a conversation: the agent remembers the previous messages of the same id. */
-    public String askAgent(String question, String conversationId) {
+    public String askAgent(String question, String conversationId, Format format) {
+        String system = SYSTEM_PROMPT + (format == Format.MARKDOWN ? MARKDOWN : PLAIN_TEXT);
         return chatClient.prompt()
+                .system(system)
                 .user(question)
                 .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, conversationId))
                 .call()

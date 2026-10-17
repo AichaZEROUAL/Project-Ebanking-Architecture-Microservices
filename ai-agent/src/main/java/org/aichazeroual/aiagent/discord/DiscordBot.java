@@ -84,7 +84,7 @@ public class DiscordBot extends ListenerAdapter {
             event.getChannel().sendTyping().queue();
             // one memory per channel and user
             String conversationId = "discord-" + event.getChannel().getId() + "-" + event.getAuthor().getId();
-            String reply = aiAgent.askAgent(question, conversationId);
+            String reply = aiAgent.askAgent(question, conversationId, AiAgent.Format.PLAIN_TEXT);
             if (reply == null || reply.isBlank()) {
                 reply = "Je n'ai pas de réponse.";
             }

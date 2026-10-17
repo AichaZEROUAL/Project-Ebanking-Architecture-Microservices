@@ -1,2 +1,47 @@
-<h2 class="mb-3"><i class="bi bi-chat-dots me-2"></i>Chatbot</h2>
-<p class="text-muted">The e-bank assistant will be available here.</p>
+<div class="d-flex align-items-center mb-3">
+  <h2 class="mb-0"><i class="bi bi-chat-dots me-2"></i>Chatbot</h2>
+  <button class="btn btn-outline-secondary btn-sm ms-auto" type="button"
+          (click)="newConversation()" [disabled]="messages().length === 0">
+    <i class="bi bi-plus-lg me-1"></i>New conversation
+  </button>
+</div>
+
+<div class="card">
+  <div #history class="card-body chat-history">
+    @if (messages().length === 0) {
+      <p class="text-muted mb-0">
+        Ask a question about the customers and the bank accounts, for example
+        <em>"Which accounts does Mohamed have?"</em>
+      </p>
+    }
+    @for (message of messages(); track $index) {
+      <div class="d-flex mb-3" [class.justify-content-end]="message.role === 'user'">
+        @if (message.role === 'user') {
+          <div class="bubble text-bg-primary">{{ message.text }}</div>
+        } @else if (message.error) {
+          <div class="bubble text-bg-danger">
+            <i class="bi bi-exclamation-triangle me-2"></i>{{ message.text }}
+          </div>
+        } @else {
+          <div class="bubble bg-light border">
+            <markdown [data]="message.text"></markdown>
+          </div>
+        }
+      </div>
+    }
+    @if (loading.isLoading()) {
+      <div class="d-flex mb-3">
+        <div class="bubble bg-light border text-muted">
+          <span class="spinner-border spinner-border-sm me-2" role="status"></span>The assistant is thinking...
+        </div>
+      </div>
+    }
+  </div>
+  <form class="card-footer d-flex gap-2" (ngSubmit)="send()">
+    <input class="form-control" name="query" [(ngModel)]="query" autocomplete="off"
+           placeholder="Type your question..." [disabled]="loading.isLoading()" />
+    <button class="btn btn-primary" type="submit" [disabled]="loading.isLoading() || !query.trim()">
+      <i class="bi bi-send"></i><span class="visually-hidden">Send</span>
+    </button>
+  </form>
+</div>

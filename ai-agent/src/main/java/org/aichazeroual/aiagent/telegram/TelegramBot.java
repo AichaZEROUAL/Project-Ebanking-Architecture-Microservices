@@ -96,7 +96,7 @@ public class TelegramBot {
                 return;
             }
             sendAction(chatId, "typing");
-            String reply = aiAgent.askAgent(text, "telegram-" + chatId);
+            String reply = aiAgent.askAgent(text, "telegram-" + chatId, AiAgent.Format.PLAIN_TEXT);
             send(chatId, reply == null || reply.isBlank() ? "Je n'ai pas de réponse." : reply);
             log.info("Telegram reply sent (chat {})", chatId);
         } catch (Exception e) {

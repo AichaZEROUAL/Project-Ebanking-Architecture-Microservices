@@ -320,7 +320,7 @@ Test en message privé :
 ## Étape 1 : projet Angular, Bootstrap et CORS
 
 [`ebank-frontend`](ebank-frontend) est une application **Angular 22** (composants standalone) qui
-appellera le backend uniquement à travers la gateway (`http://localhost:8888`).
+appellera le backend à travers la gateway (`http://localhost:8888`) ; seul le chatbot appelle directement `ai-agent` (`http://localhost:8060`), qui n'est pas derrière la gateway.
 
 - **Bootstrap 5 et Bootstrap Icons** sont installés avec npm et déclarés dans
   [`angular.json`](ebank-frontend/angular.json) (feuilles de style, et `bootstrap.bundle.min.js` pour le menu
@@ -373,6 +373,36 @@ Page avec le backend démarré (donc le CORS fonctionne dans un vrai navigateur)
 Page avec la gateway arrêtée :
 
 ![Erreur : serveur injoignable](docs/images/angular-accounts-error.png)
+
+## Étape 3 : l'interface du chatbot avec affichage Markdown
+
+La page `/chatbot` est une interface de chat qui appelle l'agent (`GET http://localhost:8060/chat`).
+
+- [`ChatService`](ebank-frontend/src/app/services/chat.service.ts) envoie la question et un `conversationId`
+  (généré une fois par conversation, `crypto.randomUUID()`) : l'agent se souvient des questions précédentes
+  (« Et ceux d'Imane ? »). La réponse est du texte, donc la requête utilise `responseType: 'text'`.
+  Les erreurs deviennent un message d'erreur dans la conversation (agent arrêté, erreur du serveur).
+- [`Chatbot`](ebank-frontend/src/app/chatbot/chatbot.html) : bulles de conversation Bootstrap, champ de saisie
+  (formulaire avec `ngModel`), « The assistant is thinking... » pendant l'attente (même `LoadingService` que
+  la page Accounts), bouton *New conversation* qui change de `conversationId`.
+- **Markdown** : les réponses sont affichées avec [`ngx-markdown`](https://github.com/jfcere/ngx-markdown)
+  (`<markdown [data]="...">`, listes, gras, tableaux, code). Les formules mathématiques ne sont pas utilisées :
+  leur dépendance optionnelle `marked-katex-extension` est exclue dans
+  [`angular.json`](ebank-frontend/angular.json) (`externalDependencies`), sinon `ng serve` échoue.
+
+Côté `ai-agent` :
+- **CORS** ([`CorsConfig`](ai-agent/src/main/java/org/aichazeroual/aiagent/web/CorsConfig.java)) : l'origine
+  `http://localhost:4200` est autorisée sur `/chat`.
+- `GET /chat` accepte un paramètre optionnel `conversationId` ; la réponse est en **Markdown**.
+  Les bots Telegram et Discord demandent du **texte brut** (`AiAgent.Format.PLAIN_TEXT`), car ces applications
+  affichent les symboles Markdown tels quels.
+
+Tests : `npm test` (11 tests, dont 5 pour le chat : envoi avec `conversationId`, rendu Markdown, même
+conversation pour la question suivante, erreur, question vide).
+
+Conversation de test (liste en gras, puis un tableau ; l'agent a compris « ceux d'Imane » grâce à la mémoire) :
+
+![Chatbot Angular](docs/images/angular-chatbot.png)
 
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

@@ -1,1 +1,6 @@
-/* You can add global styles to this file, and also import other style files */
+/* Markdown rendered inside the chat bubbles (the HTML is generated, so these rules are global) */
+markdown { white-space: normal; }
+markdown > :last-child { margin-bottom: 0; }
+markdown table { border-collapse: collapse; margin-bottom: 0.5rem; }
+markdown th, markdown td { border: 1px solid #dee2e6; padding: 0.25rem 0.6rem; }
+markdown ul, markdown ol { margin-bottom: 0.5rem; padding-left: 1.25rem; }

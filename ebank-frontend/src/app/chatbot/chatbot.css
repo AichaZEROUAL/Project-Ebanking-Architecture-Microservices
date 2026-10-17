@@ -1,0 +1,11 @@
+.chat-history {
+  height: 60vh;
+  overflow-y: auto;
+}
+
+.bubble {
+  max-width: 80%;
+  padding: 0.5rem 0.9rem;
+  border-radius: 1rem;
+  white-space: pre-wrap;
+}
