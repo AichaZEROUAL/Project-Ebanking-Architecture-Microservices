@@ -1,1 +1,157 @@
 # Project-Ebanking-Architecture-Microservices
+
+Application e-banking en architecture micro-services (Spring Boot 4.1, Spring Cloud, Java 25).
+
+## Services
+
+| Service | Port | Rôle |
+|---|---|---|
+| `discovery-service` | 8761 | Annuaire Eureka |
+| `gateway-service` | 8888 | Point d'entrée unique (Spring Cloud Gateway) |
+| `customer-service` | 8056 | Gestion des clients |
+| `ebank-service` | 8057 | Gestion des comptes bancaires |
+
+Chaque service est un projet Maven indépendant, lancé avec :
+
+```powershell
+cd customer-service
+./mvnw spring-boot:run
+```
+
+---
+
+# Partie 1 : micro-services
+
+## Étape 1 : customer-service et ebank-service
+
+### customer-service (`http://localhost:8056`)
+
+Entité `Customer` (`id`, `name`, `email`), trois clients créés au démarrage.
+
+| Méthode | URL | Description |
+|---|---|---|
+| GET | `/customers` | Liste des clients |
+| GET | `/customers/{id}` | Un client (404 s'il n'existe pas) |
+| POST | `/customers` | Création d'un client |
+
+Swagger-UI : `http://localhost:8056/swagger-ui/index.html`
+
+![Swagger-UI de customer-service](docs/images/customer-swagger.png)
+
+![Liste des clients](docs/images/customer-list.png)
+
+### ebank-service (`http://localhost:8057`)
+
+Entité `BankAccount` (`accountId` UUID, `balance`, `createdAt`, `currency`, `type`, `customerId`).
+`type` vaut `CURRENT_ACCOUNT` ou `SAVINGS_ACCOUNT`. Deux comptes sont créés au démarrage pour
+chacun des clients 1, 2 et 3.
+
+| Méthode | URL | Description |
+|---|---|---|
+| GET | `/accounts` | Liste des comptes |
+| GET | `/accounts/{id}` | Un compte (404 s'il n'existe pas) |
+| GET | `/customers/{customerId}/accounts` | Comptes d'un client |
+| POST | `/accounts` | Création d'un compte |
+
+Swagger-UI : `http://localhost:8057/swagger-ui/index.html`
+
+![Swagger-UI de ebank-service](docs/images/ebank-swagger.png)
+
+![Liste des comptes](docs/images/ebank-accounts.png)
+
+## Étape 2 : communication avec OpenFeign
+
+`ebank-service` appelle `customer-service` grâce à un client déclaratif OpenFeign
+([`CustomerRestClient`](ebank-service/src/main/java/org/aichazeroual/ebankservice/clients/CustomerRestClient.java)).
+Chaque compte renvoyé par `ebank-service` contient maintenant le champ `customer`
+(`@Transient`, jamais stocké en base) récupéré auprès de `customer-service`.
+
+- Dépendance : `spring-cloud-starter-openfeign` (Spring Cloud `2025.1.3`) et `@EnableFeignClients`.
+- URL du client : propriété `customer-service.url=http://localhost:8056` (remplacée à l'étape 4 par
+  le nom du service, résolu via Eureka).
+- `GET /accounts` fait un appel à `customer-service` par client distinct.
+- Si le client n'existe pas (404 côté `customer-service`), le compte est renvoyé avec `"customer": null`.
+
+Exemple : `GET http://localhost:8057/customers/2/accounts`
+
+![Comptes d'un client avec ses informations](docs/images/feign-customer-accounts.png)
+
+## Étape 3 : tolérance aux pannes avec Resilience4J
+
+Les appels Feign passent par un **circuit breaker** Resilience4J
+(`spring-cloud-starter-circuitbreaker-resilience4j`, `spring.cloud.openfeign.circuitbreaker.enabled=true`).
+Si `customer-service` est arrêté, `ebank-service` continue de répondre : le client est remplacé par
+`{"name": "Not available", "email": "Not available"}` grâce au
+[`CustomerRestClientFallbackFactory`](ebank-service/src/main/java/org/aichazeroual/ebankservice/clients/CustomerRestClientFallbackFactory.java).
+
+Configuration (`application.properties`) : fenêtre de 4 appels, circuit ouvert si 50 % d'échecs
+(après au moins 2 appels), 15 s avant de retenter (état half-open), 2 appels de test.
+
+Un **404** de `customer-service` (client inconnu) n'est pas une panne : il est ignoré par le circuit
+breaker et donne `"customer": null`.
+
+Scénario testé :
+1. les deux services tournent : les comptes contiennent le vrai client ;
+2. on arrête `customer-service` : les réponses contiennent `Not available`, et après quelques échecs
+   le circuit s'ouvre (`CallNotPermittedException` dans les logs d'`ebank-service`) ;
+3. on relance `customer-service` et on attend 15 s : le circuit se referme et les vrais clients reviennent.
+
+Réponse de `GET http://localhost:8057/customers/2/accounts` avec `customer-service` arrêté :
+
+![Réponse de repli avec customer-service arrêté](docs/images/circuit-breaker-fallback.png)
+
+## Étape 4 : discovery-service (Eureka)
+
+[`discovery-service`](discovery-service) est un serveur Eureka (`@EnableEurekaServer`, port 8761).
+`customer-service` et `ebank-service` s'y enregistrent au démarrage
+(`eureka.client.service-url.defaultZone=http://localhost:8761/eureka`).
+
+Le client Feign n'utilise plus d'URL : `@FeignClient(name = "customer-service")` est résolu
+par l'annuaire (la propriété `customer-service.url` a été supprimée).
+
+**Ordre de démarrage :** `discovery-service`, puis `customer-service` et `ebank-service`.
+Après le démarrage, il faut attendre environ 30 s pour que l'annuaire soit propagé aux clients.
+
+Dashboard : `http://localhost:8761`
+
+![Dashboard Eureka](docs/images/eureka-dashboard.png)
+
+## Étape 5 : gateway-service
+
+[`gateway-service`](gateway-service) (Spring Cloud Gateway, port 8888) est le point d'entrée unique.
+Il s'enregistre dans Eureka et route les requêtes vers les services avec `lb://nom-du-service`
+(routes dans [`application.yml`](gateway-service/src/main/resources/application.yml)) :
+
+| Requête sur `http://localhost:8888` | Service appelé |
+|---|---|
+| `/customers/{id}/accounts` | `ebank-service` |
+| `/customers/**` | `customer-service` |
+| `/accounts/**` | `ebank-service` |
+
+La route `/customers/*/accounts` est déclarée en premier : l'ordre compte, sinon `customer-service`
+recevrait aussi cette requête.
+
+**Ordre de démarrage :** `discovery-service`, puis `customer-service`, `ebank-service` et `gateway-service`.
+
+Exemple : `GET http://localhost:8888/customers/2/accounts`
+
+![Requête passant par la gateway](docs/images/gateway-customer-accounts.png)
+
+## Étape 6 : tests avec Swagger-UI
+
+Chaque service expose sa documentation interactive (« Try it out ») :
+
+- `http://localhost:8056/swagger-ui/index.html` (customer-service)
+- `http://localhost:8057/swagger-ui/index.html` (ebank-service)
+
+`GET /customers/{id}` avec `id = 1` sur customer-service :
+
+![Test Swagger de customer-service](docs/images/swagger-test-customer.png)
+
+`GET /customers/{customerId}/accounts` avec `customerId = 2` sur ebank-service
+(les comptes contiennent le client récupéré par OpenFeign) :
+
+![Test Swagger de ebank-service](docs/images/swagger-test-accounts.png)
+
+> Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
+> déjà ignorés par git.

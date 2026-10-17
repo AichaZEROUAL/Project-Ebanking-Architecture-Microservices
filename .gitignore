@@ -29,5 +29,13 @@ build/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
+### Secrets (API keys, bot tokens) - never commit ###
+secrets.properties
+**/secrets.properties
+application-secret*.properties
+.env
+**/.env
+
 ### VS Code ###
 .vscode/
+out/
