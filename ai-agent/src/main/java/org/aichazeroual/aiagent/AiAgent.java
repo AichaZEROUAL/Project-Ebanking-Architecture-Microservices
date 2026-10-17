@@ -7,6 +7,7 @@ import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 
 import java.util.UUID;
 
@@ -50,12 +51,19 @@ public class AiAgent {
 
     /** Question inside a conversation: the agent remembers the previous messages of the same id. */
     public String askAgent(String question, String conversationId, Format format) {
+        return prompt(question, conversationId, format).call().content();
+    }
+
+    /** Same as askAgent, but the answer is emitted piece by piece while the model writes it. */
+    public Flux<String> streamAgent(String question, String conversationId, Format format) {
+        return prompt(question, conversationId, format).stream().content();
+    }
+
+    private ChatClient.ChatClientRequestSpec prompt(String question, String conversationId, Format format) {
         String system = SYSTEM_PROMPT + (format == Format.MARKDOWN ? MARKDOWN : PLAIN_TEXT);
         return chatClient.prompt()
                 .system(system)
                 .user(question)
-                .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, conversationId))
-                .call()
-                .content();
+                .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, conversationId));
     }
 }

@@ -22,18 +22,16 @@
           <div class="bubble text-bg-danger">
             <i class="bi bi-exclamation-triangle me-2"></i>{{ message.text }}
           </div>
+        } @else if (message.text === '') {
+          <!-- the request is in progress but nothing was received yet -->
+          <div class="bubble bg-light border text-muted">
+            <span class="spinner-border spinner-border-sm me-2" role="status"></span>The assistant is thinking...
+          </div>
         } @else {
           <div class="bubble bg-light border">
             <markdown [data]="message.text"></markdown>
           </div>
         }
-      </div>
-    }
-    @if (loading.isLoading()) {
-      <div class="d-flex mb-3">
-        <div class="bubble bg-light border text-muted">
-          <span class="spinner-border spinner-border-sm me-2" role="status"></span>The assistant is thinking...
-        </div>
       </div>
     }
   </div>

@@ -404,5 +404,39 @@ Conversation de test (liste en gras, puis un tableau ; l'agent a compris « ceux
 
 ![Chatbot Angular](docs/images/angular-chatbot.png)
 
+## Étape 4 : streaming de la réponse
+
+Au lieu d'attendre la réponse complète, le texte s'affiche **au fur et à mesure** que le modèle l'écrit.
+
+**Côté `ai-agent`** :
+- [`AiAgent.streamAgent`](ai-agent/src/main/java/org/aichazeroual/aiagent/AiAgent.java) utilise
+  `chatClient.prompt()...stream().content()` : un `Flux<String>` qui émet les morceaux de réponse
+  (les outils MCP et la mémoire de conversation fonctionnent aussi en mode flux).
+- [`GET /chat/stream?question=...&conversationId=...`](ai-agent/src/main/java/org/aichazeroual/aiagent/web/ChatRestController.java)
+  renvoie du texte (`text/plain`, encodage chunked) : chaque morceau est écrit puis envoyé immédiatement avec un
+  `ResponseBodyEmitter`. Un premier essai avec `StreamingResponseBody` gardait tout en mémoire jusqu'à la fin
+  de la réponse ; mesuré avec un socket brut, les octets n'arrivaient qu'à la fin (5,9 s). Avec
+  `ResponseBodyEmitter`, ils arrivent dès 1,3 s puis toutes les ~100 ms.
+- `/chat` (réponse complète) reste disponible pour les clients REST ; le CORS couvre `/chat/**`.
+
+**Côté Angular** :
+- [`provideHttpClient(withFetch())`](ebank-frontend/src/app/app.config.ts) : avec l'API `fetch`, le navigateur
+  livre la réponse pendant qu'elle est encore reçue.
+- [`ChatService.stream`](ebank-frontend/src/app/services/chat.service.ts) demande les événements de progression
+  (`observe: 'events'`, `reportProgress: true`) : à chaque morceau, Angular fournit `partialText`, le texte reçu
+  jusqu'ici, qui remplace le précédent.
+- [`Chatbot`](ebank-frontend/src/app/chatbot/chatbot.ts) : la bulle de la réponse est créée vide (« The assistant
+  is thinking... »), puis son texte grandit et est rendu en Markdown à chaque morceau. Le champ de saisie reste
+  désactivé jusqu'à la fin ; si le flux échoue, le texte déjà reçu est conservé et l'erreur est ajoutée ; une
+  réponse vide est signalée.
+
+Tests : `npm test` (14 tests : « thinking » jusqu'au premier morceau, affichage progressif puis Markdown final,
+conversation conservée, erreur réseau, erreur au milieu du flux, réponse vide, question vide, nouvelle conversation).
+
+Vérification réelle dans Chrome : la longueur du texte affiché passe par 14 valeurs successives
+(50, 153, 505, 632... jusqu'à 2346 caractères). Capture prise en plein milieu de la réponse :
+
+![Réponse du chatbot en cours de streaming](docs/images/angular-chatbot-streaming.png)
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
