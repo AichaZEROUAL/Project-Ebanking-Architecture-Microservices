@@ -32,6 +32,11 @@ spring:
               uri: lb://credit-service
               predicates:
                 - Path=/credit-requests/**
+            # notifications of the customer (read by Angular): same Keycloak token, checked by the service
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/notifications/**
 
 server:
   port: 8888

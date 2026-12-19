@@ -19,5 +19,6 @@
         <module>ebank-service</module>
         <module>ai-agent</module>
         <module>credit-service</module>
+        <module>notification-service</module>
     </modules>
 </project>

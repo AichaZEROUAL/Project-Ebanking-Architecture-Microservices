@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Replays the access-rule scenarios of the credit API through the gateway, with real Keycloak tokens.
 
-Needs: Keycloak, discovery-service, gateway-service and credit-service running.
+Needs: Keycloak, Kafka, discovery-service, gateway-service, credit-service and notification-service running.
 Usage:  python scripts/check_credit_api.py [gateway_url] [keycloak_url]
 Only the standard library is used. The exit code is 0 when every scenario gives the expected result.
 """
 import json
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -101,6 +102,36 @@ call("POST", f"/credit-requests/{new['reference']}/decision", advisor, {"decisio
 after = call("GET", "/credit-requests/stats", advisor)[1]
 check("S19 its decision moves it from pending to refused",
       (after["pending"], after["refused"], after["total"]), (before["pending"], before["refused"] + 1, before["total"] + 1))
+
+print("\nNotifications (credit-service -> Kafka -> notification-service)")
+
+
+def notifications_of(tok):
+    code, body = call("GET", "/notifications/mine", tok)
+    return body if code == 200 and isinstance(body, list) else []
+
+
+def wait_for(reference, tok, seconds=20):
+    for _ in range(seconds * 2):
+        found = [n for n in notifications_of(tok) if n["reference"] == reference]
+        if found:
+            return found
+        time.sleep(0.5)
+    return []
+
+
+mine = wait_for(ref, client1)
+check("S20 client1 is notified of the decision (through Kafka)", len(mine), 1,
+      f"{mine[0]['decision']}: {mine[0]['reason']}" if mine else "")
+check("    the notification carries the reason", mine[0]["reason"] if mine else None, "Sufficient income")
+check("S21 client2 does not see client1's notification", [n for n in notifications_of(client2) if n["reference"] == ref], [])
+check("S22 no token on notifications", call("GET", "/notifications/mine")[0], 401)
+check("S23 an advisor has no notifications", call("GET", "/notifications/mine", advisor)[0], 403)
+unread_before = call("GET", "/notifications/mine/unread-count", client1)[1]["unread"]
+code, marked = call("POST", f"/notifications/{mine[0]['id']}/read", client1) if mine else (0, {})
+check("S24 client1 marks it as read", code, 200)
+check("    client2 cannot mark client1's notification", call("POST", f"/notifications/{mine[0]['id']}/read", client2)[0] if mine else 0, 403)
+check("    the unread counter went down", call("GET", "/notifications/mine/unread-count", client1)[1]["unread"], unread_before - 1)
 
 print(f"\n{sum(results)}/{len(results)} scenarios as expected")
 sys.exit(0 if all(results) else 1)

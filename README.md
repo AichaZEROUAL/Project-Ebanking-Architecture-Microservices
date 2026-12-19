@@ -550,7 +550,7 @@ Le service est enregistré dans Eureka (avec la gateway qui lui route les requê
 python scripts/check_credit_api.py
 ```
 
-Résultat obtenu : `27/27 scenarios as expected` (scénarios S1 à S14 ci-dessus, tableau de bord S15 à S19 à l'étape suivante)
+Résultat obtenu : `35/35 scenarios as expected` (S1 à S14 ci-dessus, tableau de bord S15 à S19 à l'étape 3, notifications S20 à S24 à l'étape 5)
 
 ```
 [OK] S1  no token                                               -> 401
@@ -631,7 +631,7 @@ Si Kafka est arrêté, **le client n'est pas affecté** : la demande est enregis
 dans la table (un seul avertissement dans les logs) ; il est envoyé dès que Kafka revient, sans perte et sans
 dépasser les événements suivants. La livraison est « au moins une fois » : un arrêt du service entre l'envoi et le
 marquage renverrait l'événement, c'est pourquoi les consommateurs ignorent les doublons grâce à l'`eventId`
-(`notification-service`, étape suivante). Un seul partition par topic conserve l'ordre global.
+(`notification-service`, étape 5). Un seul partition par topic conserve l'ordre global.
 
 ### Les événements dans Kafka
 
@@ -654,6 +654,60 @@ Vus avec l'interface optionnelle Kafka UI : les deux topics, puis les messages d
 
 Configuration (`credit-service/src/main/resources/application.properties`) : `spring.kafka.bootstrap-servers=localhost:9092`,
 `acks=all`, délais courts pour détecter vite une panne (3 s).
+
+## Étape 5 : `notification-service` (notifications sans doublon)
+
+[`notification-service`](notification-service) (port 8059, base H2 en fichier propre) **consomme les événements de
+décision** (`credit.request.decided`) et enregistre une **notification** que le client consulte. Il s'enregistre
+dans Eureka et la gateway lui route `/notifications/**`.
+
+**Consommateur Kafka** ([`CreditDecisionListener`](notification-service/src/main/java/org/aichazeroual/notificationservice/kafka/CreditDecisionListener.java)) :
+groupe `notification-service`, `auto-offset-reset=earliest`, offsets validés **après** le traitement de chaque
+message. Conséquence : une décision publiée pendant que le service est arrêté est lue à son redémarrage.
+Un message illisible ou incomplet est signalé dans les logs puis ignoré, il ne bloque pas le topic.
+
+**Pas de doublon** : chaque événement porte un `eventId` unique. La notification est enregistrée **une seule fois par
+`eventId`**, par deux protections : une vérification avant l'enregistrement, et une **contrainte d'unicité en base**
+qui arrête deux consommateurs traitant le même événement en même temps. Un événement rejoué ne crée rien.
+
+| Méthode | URL | Qui ? | Rôle |
+|---|---|---|---|
+| GET | `/notifications/mine` | `CLIENT` | Ses notifications (décision, motif, montant...), les plus récentes d'abord |
+| GET | `/notifications/mine/unread-count` | `CLIENT` | Nombre de notifications non lues |
+| POST | `/notifications/{id}/read` | `CLIENT` (la sienne) | Marque comme lue (**403** pour celle d'un autre client) |
+
+Même sécurité que `credit-service` (jeton Keycloak, **401** sans jeton) : le destinataire est l'identité du jeton ;
+un conseiller ou le bot reçoivent **403**.
+
+**Tests** (`cd notification-service; ./mvnw test`, 15 tests) : trois réceptions du même événement = une notification,
+huit consommateurs simultanés = une notification, messages illisibles ou incomplets ignorés, API et droits, et un test
+avec un **vrai broker Kafka embarqué** (un message illisible, le même événement envoyé deux fois, un autre événement :
+exactement deux notifications).
+
+### Scénario de la démonstration, vérifié sur le vrai Kafka
+
+1. **Arrêt du consommateur** : on arrête `notification-service`.
+2. **Décision pendant l'arrêt** : `client1` dépose une demande, le conseiller l'accepte. Dans Kafka le groupe
+   `notification-service` a un **retard de 1** (offset 7 sur 8) : l'événement attend dans le topic.
+3. **Redémarrage** : `notification-service` redémarre, lit l'événement en attente et le client reçoit sa
+   notification (retard 0).
+4. **Rejeu du même événement** :
+   ```powershell
+   python scripts/replay_decision_event.py CR-E4Q65N9C
+   ```
+   Le script republie, à l'identique (même clé, même `eventId`), l'événement lu dans le topic. Le log du service indique
+   `Event da887d6d-... already processed: no new notification` et le client n'a toujours **qu'une** notification.
+
+Le topic contient deux fois le même événement (offsets 7 et 8, même clé et même `eventId`) et le groupe de consommation
+n'a plus de retard :
+
+![Kafka UI : l'événement CR-E4Q65N9C présent deux fois (original et rejeu)](docs/images/kafka-decided-replay.png)
+
+![Kafka UI : groupe notification-service, retard 0](docs/images/kafka-consumer-group.png)
+
+Les scénarios S20 à S24 de `python scripts/check_credit_api.py` vérifient aussi, avec de vrais jetons, que le client est
+notifié de la décision (par Kafka), que les autres clients ne voient pas sa notification, que le conseiller n'a pas
+de notifications et que le compteur de non lues baisse après lecture.
 
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
