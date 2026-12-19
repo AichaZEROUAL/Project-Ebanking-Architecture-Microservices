@@ -756,5 +756,59 @@ déconnexion.
 > (`docker compose down`), les identifiants des utilisateurs changent : supprimer aussi `credit-service/data` et
 > `notification-service/data`.
 
+## Étape 7 : l'espace client dans Angular
+
+Un client (`client1`, rôle `CLIENT`) dispose de trois pages, réservées à son rôle (garde `roleGuard('CLIENT')`) ;
+les droits réels restent appliqués par `credit-service` et `notification-service`.
+
+| Page | Adresse | Rôle |
+|---|---|---|
+| Nouvelle demande | `/nouvelle-demande` | Formulaire montant et durée, récapitulatif, confirmation, référence |
+| Mes demandes | `/mes-demandes` | Ses demandes (web **et** Telegram) avec statut, motif et date de décision |
+| Notifications | `/notifications` | Décisions du conseiller, lues dans `notification-service` ; pastille de non lues dans la navbar |
+
+### Déposer une demande
+
+1. **Formulaire** : montant (1 à 10 000 000 MAD) et durée (entier, 1 à 360 mois). Les erreurs s'affichent en français
+   sous le champ concerné et rien n'est envoyé tant que le formulaire est invalide.
+2. **Récapitulatif** : le client vérifie sa demande et peut **Modifier**. **Aucun envoi n'a lieu avant la
+   confirmation** (vérifié : le serveur ne contient toujours aucune demande à ce stade).
+3. **Confirmation** : `POST /credit-requests` par la gateway ; le client reçoit la **référence** de sa demande.
+   Le bouton est désactivé pendant l'envoi : **trois clics rapides ne créent qu'une seule demande** (vérifié dans Chrome
+   en comptant les demandes du client avant et après). En cas d'erreur (service arrêté, serveur injoignable) un
+   message s'affiche et le client peut réessayer.
+
+L'identité du client n'est **jamais** envoyée dans le formulaire : `credit-service` la lit dans le jeton Keycloak.
+
+![Récapitulatif avant la confirmation](docs/images/client-recapitulatif.png)
+
+![Demande enregistrée, avec sa référence](docs/images/client-depot-confirme.png)
+
+### Suivre sa demande et être notifié
+
+Quand le conseiller décide, `credit-service` publie l'événement sur Kafka, `notification-service` l'enregistre et la
+page **Notifications** l'affiche (« Votre demande ... a été acceptée », avec le motif). La navbar interroge le
+compteur de non lues toutes les 15 secondes ; si `notification-service` est arrêté, la pastille garde sa dernière
+valeur et le reste de l'application continue de fonctionner. Marquer une notification comme lue fait baisser le compteur.
+
+![Notification reçue, pastille 1 dans la navbar](docs/images/client-notifications.png)
+
+La page **Mes demandes** affiche ensuite le statut mis à jour et le motif :
+
+![Mes demandes : demande acceptée avec son motif](docs/images/client-mes-demandes.png)
+
+Les montants et dates sont au format français (`15 000,00 MAD`, `21/12/2026 18:34`).
+
+### Vérification
+
+- **Tests** : `cd ebank-frontend; npm test` (59 tests). Pour le dépôt : champs obligatoires et bornes, récapitulatif sans
+  appel au serveur, retour au formulaire, envoi unique avec plusieurs clics, erreur 503 puis nouvel essai, serveur
+  injoignable. Pour les listes : statuts et couleurs, vide, erreur, actualisation. Pour les notifications : texte,
+  marquage comme lue, compteur, service arrêté. Les gardes de chaque route (client ou conseiller) sont testées.
+- **Navigateur réel** (Chrome, Keycloak, Kafka, gateway et tous les services) : connexion de `client1`, formulaire vide
+  refusé, récapitulatif, confirmation (trois clics = une demande), liste « En attente », décision du conseiller,
+  notification reçue par Kafka avec la pastille « 1 », lecture de la notification, liste « Acceptée » avec le motif.
+- `python scripts/check_credit_api.py` : `35/35 scenarios as expected`.
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

@@ -1,0 +1,62 @@
+<div class="d-flex align-items-center mb-3">
+  <h2 class="mb-0"><i class="bi bi-card-list me-2"></i>Mes demandes de crédit</h2>
+  @if (loading.isLoading()) {
+    <div class="spinner-border spinner-border-sm text-primary ms-3" role="status">
+      <span class="visually-hidden">Chargement...</span>
+    </div>
+  }
+  <div class="ms-auto d-flex gap-2">
+    <button class="btn btn-outline-secondary btn-sm" type="button" (click)="reload()" [disabled]="loading.isLoading()">
+      <i class="bi bi-arrow-clockwise me-1"></i>Actualiser
+    </button>
+    <a class="btn btn-primary btn-sm" routerLink="/nouvelle-demande"><i class="bi bi-plus-lg me-1"></i>Nouvelle demande</a>
+  </div>
+</div>
+
+@if (result$ | async; as result) {
+  @if (result.state === 'ERROR') {
+    <div class="alert alert-danger" role="alert">
+      <i class="bi bi-exclamation-triangle me-2"></i>{{ result.errorMessage }}
+    </div>
+  } @else if (result.data.length === 0) {
+    <div class="alert alert-info" role="alert">
+      Vous n'avez pas encore déposé de demande. <a routerLink="/nouvelle-demande">Déposer une demande</a>
+    </div>
+  } @else {
+    <div class="table-responsive">
+      <table class="table table-striped align-middle">
+        <thead>
+          <tr>
+            <th>Référence</th>
+            <th>Déposée le</th>
+            <th class="text-end">Montant</th>
+            <th class="text-end">Durée</th>
+            <th>Canal</th>
+            <th>Statut</th>
+            <th>Décision</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (request of result.data; track request.reference) {
+            <tr>
+              <td><code>{{ request.reference }}</code></td>
+              <td>{{ request.submittedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+              <td class="text-end">{{ request.amount | number: '1.2-2' }} MAD</td>
+              <td class="text-end">{{ request.durationMonths }} mois</td>
+              <td>{{ channelLabel[request.channel] }}</td>
+              <td><span class="badge" [class]="statusBadge[request.status]">{{ statusLabel[request.status] }}</span></td>
+              <td>
+                @if (request.status !== 'PENDING') {
+                  <div class="small">{{ request.decisionReason }}</div>
+                  <div class="text-muted small">{{ request.decidedAt | date: 'dd/MM/yyyy HH:mm' }}</div>
+                } @else {
+                  <span class="text-muted">En cours d'examen</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

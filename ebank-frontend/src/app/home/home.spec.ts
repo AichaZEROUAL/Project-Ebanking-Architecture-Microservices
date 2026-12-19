@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { fakeAuth } from '../testing/fake-auth';
 import { Home } from './home';
@@ -7,7 +8,7 @@ describe('Home', () => {
   function render(roles: string[]) {
     TestBed.configureTestingModule({
       imports: [Home],
-      providers: [{ provide: AuthService, useValue: fakeAuth(roles).auth }],
+      providers: [provideRouter([]), { provide: AuthService, useValue: fakeAuth(roles).auth }],
     });
     const fixture = TestBed.createComponent(Home);
     fixture.detectChanges();
@@ -24,6 +25,15 @@ describe('Home', () => {
 
   it('shows the advisor profile', () => {
     expect(render(['ADVISOR'])).toContain('Conseiller');
+  });
+
+  it('offers a customer the credit pages, and an advisor does not get them', () => {
+    const client = render(['CLIENT']);
+    expect(client).toContain('Déposer une demande de crédit');
+    expect(client).toContain('Mes demandes');
+    expect(client).toContain('Mes notifications');
+    TestBed.resetTestingModule();
+    expect(render(['ADVISOR'])).not.toContain('Déposer une demande');
   });
 
   it('says so when the user has no role', () => {

@@ -3,6 +3,7 @@ import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree, provideRo
 import { fakeAuth } from '../testing/fake-auth';
 import { AuthService } from './auth.service';
 import { roleGuard } from './role.guard';
+import { routes } from '../app.routes';
 
 describe('roleGuard', () => {
   function run(roles: string[], required: 'CLIENT' | 'ADVISOR') {
@@ -32,5 +33,30 @@ describe('roleGuard', () => {
   it('refuses a user without role', () => {
     expect(run([], 'ADVISOR')).toBeInstanceOf(UrlTree);
     expect(run([], 'CLIENT')).toBeInstanceOf(UrlTree);
+  });
+
+  describe('the routes of the application', () => {
+    function canOpen(path: string, roles: string[]) {
+      const route = routes.find((r) => r.path === path)!;
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideRouter([]), { provide: AuthService, useValue: fakeAuth(roles).auth }],
+      });
+      return TestBed.runInInjectionContext(() =>
+        (route.canActivate as unknown as ((...a: unknown[]) => unknown)[]).every(
+          (guard) => guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot) === true,
+        ),
+      );
+    }
+
+    it.each(['nouvelle-demande', 'mes-demandes', 'notifications'])('%s is for customers only', (path) => {
+      expect(canOpen(path, ['CLIENT'])).toBe(true);
+      expect(canOpen(path, ['ADVISOR'])).toBe(false);
+    });
+
+    it.each(['comptes', 'assistant'])('%s is for advisors only', (path) => {
+      expect(canOpen(path, ['ADVISOR'])).toBe(true);
+      expect(canOpen(path, ['CLIENT'])).toBe(false);
+    });
   });
 });

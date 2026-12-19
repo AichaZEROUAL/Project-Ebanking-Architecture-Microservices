@@ -1,0 +1,99 @@
+<h2 class="mb-3"><i class="bi bi-cash-coin me-2"></i>Nouvelle demande de crédit</h2>
+
+@switch (step()) {
+  @case ('form') {
+    <form class="card" [formGroup]="form" (ngSubmit)="showRecap()" novalidate>
+      <div class="card-body">
+        <div class="mb-3">
+          <label for="amount" class="form-label">Montant souhaité (MAD)</label>
+          <input id="amount" type="number" class="form-control" formControlName="amount" step="0.01" min="1"
+                 [class.is-invalid]="form.controls.amount.touched && form.controls.amount.invalid" />
+          @if (form.controls.amount.touched && form.controls.amount.errors; as errors) {
+            <div class="invalid-feedback">
+              @if (errors['required']) {
+                Le montant est obligatoire.
+              } @else if (errors['min']) {
+                Le montant doit être d'au moins 1 MAD.
+              } @else if (errors['max']) {
+                Le montant ne peut pas dépasser 10 000 000 MAD.
+              }
+            </div>
+          }
+        </div>
+        <div class="mb-3">
+          <label for="durationMonths" class="form-label">Durée (en mois)</label>
+          <input id="durationMonths" type="number" class="form-control" formControlName="durationMonths" step="1" min="1"
+                 [class.is-invalid]="form.controls.durationMonths.touched && form.controls.durationMonths.invalid" />
+          @if (form.controls.durationMonths.touched && form.controls.durationMonths.errors; as errors) {
+            <div class="invalid-feedback">
+              @if (errors['required']) {
+                La durée est obligatoire.
+              } @else if (errors['pattern']) {
+                La durée doit être un nombre entier de mois.
+              } @else if (errors['min']) {
+                La durée doit être d'au moins 1 mois.
+              } @else if (errors['max']) {
+                La durée ne peut pas dépasser 360 mois.
+              }
+            </div>
+          }
+        </div>
+      </div>
+      <div class="card-footer">
+        <button type="submit" class="btn btn-primary">Continuer <i class="bi bi-arrow-right ms-1"></i></button>
+      </div>
+    </form>
+  }
+
+  @case ('recap') {
+    <div class="card">
+      <div class="card-header fw-semibold">Récapitulatif : vérifiez votre demande</div>
+      <div class="card-body">
+        <dl class="row mb-0">
+          <dt class="col-sm-4">Montant demandé</dt>
+          <dd class="col-sm-8" id="recap-amount">{{ form.getRawValue().amount | number: '1.2-2' }} MAD</dd>
+          <dt class="col-sm-4">Durée</dt>
+          <dd class="col-sm-8" id="recap-duration">{{ form.getRawValue().durationMonths }} mois</dd>
+        </dl>
+        <p class="text-muted small mt-3 mb-0">
+          La demande n'est enregistrée qu'après votre confirmation. Un conseiller l'examinera ensuite.
+        </p>
+        @if (error(); as message) {
+          <div class="alert alert-danger mt-3 mb-0" role="alert">
+            <i class="bi bi-exclamation-triangle me-2"></i>{{ message }}
+          </div>
+        }
+      </div>
+      <div class="card-footer d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary" (click)="edit()" [disabled]="submitting()">
+          <i class="bi bi-pencil me-1"></i>Modifier
+        </button>
+        <button type="button" class="btn btn-success" id="confirm" (click)="confirm()" [disabled]="submitting()">
+          @if (submitting()) {
+            <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+          }
+          <i class="bi bi-check-lg me-1"></i>Confirmer le dépôt
+        </button>
+      </div>
+    </div>
+  }
+
+  @case ('done') {
+    @if (created(); as request) {
+      <div class="alert alert-success" role="alert">
+        <h3 class="alert-heading h5"><i class="bi bi-check-circle me-2"></i>Votre demande est enregistrée</h3>
+        <p class="mb-2">
+          Référence à conserver : <strong class="fs-5" id="reference">{{ request.reference }}</strong>
+        </p>
+        <p class="mb-0">
+          Montant : {{ request.amount | number: '1.2-2' }} MAD sur {{ request.durationMonths }} mois. Statut : <strong>En attente</strong>.
+          Vous serez notifié dès que le conseiller aura pris sa décision.
+        </p>
+      </div>
+      <div class="d-flex gap-2">
+        <a class="btn btn-primary" routerLink="/mes-demandes">Voir mes demandes</a>
+        <button type="button" class="btn btn-outline-secondary" (click)="newRequest()">Déposer une autre demande</button>
+      </div>
+    }
+  }
+}

@@ -16,5 +16,13 @@
         <span class="badge text-bg-secondary">aucun rôle</span>
       }
     </p>
+    @if (auth.isClient()) {
+      <hr />
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" routerLink="/nouvelle-demande"><i class="bi bi-cash-coin me-1"></i>Déposer une demande de crédit</a>
+        <a class="btn btn-outline-primary" routerLink="/mes-demandes"><i class="bi bi-card-list me-1"></i>Mes demandes</a>
+        <a class="btn btn-outline-primary" routerLink="/notifications"><i class="bi bi-bell me-1"></i>Mes notifications</a>
+      </div>
+    }
   </div>
 </div>
