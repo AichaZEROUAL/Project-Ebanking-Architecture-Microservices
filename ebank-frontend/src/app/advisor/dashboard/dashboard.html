@@ -1,0 +1,103 @@
+<div class="d-flex align-items-center mb-3">
+  <h2 class="mb-0"><i class="bi bi-speedometer2 me-2"></i>Tableau de bord</h2>
+  @if (loading.isLoading()) {
+    <div class="spinner-border spinner-border-sm text-primary ms-3" role="status">
+      <span class="visually-hidden">Chargement...</span>
+    </div>
+  }
+  <button class="btn btn-outline-secondary btn-sm ms-auto" type="button" (click)="refresh()" [disabled]="loading.isLoading()">
+    <i class="bi bi-arrow-clockwise me-1"></i>Actualiser
+  </button>
+</div>
+
+<form class="card mb-3" (ngSubmit)="apply()">
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-auto">
+      <label for="from" class="form-label mb-0 small">Déposées du</label>
+      <input id="from" name="from" type="date" class="form-control form-control-sm" [(ngModel)]="from" />
+    </div>
+    <div class="col-auto">
+      <label for="to" class="form-label mb-0 small">au (inclus)</label>
+      <input id="to" name="to" type="date" class="form-control form-control-sm" [(ngModel)]="to" />
+    </div>
+    <div class="col-auto d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm">Appliquer</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="reset()">Réinitialiser</button>
+    </div>
+    @if (periodError(); as message) {
+      <div class="col-12"><div class="text-danger small" id="period-error"><i class="bi bi-exclamation-triangle me-1"></i>{{ message }}</div></div>
+    }
+  </div>
+</form>
+
+@if (result$ | async; as result) {
+  @if (result.state === 'ERROR') {
+    <div class="alert alert-danger" role="alert">
+      <i class="bi bi-exclamation-triangle me-2"></i>{{ result.errorMessage }}
+    </div>
+  } @else {
+    @let stats = result.data;
+    <p class="text-muted small" id="period-label">
+      @if (periodLabel) {
+        Demandes déposées {{ periodLabel }}
+      } @else {
+        Toutes les demandes, sans limite de date.
+      }
+    </p>
+
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-lg-3">
+        <div class="card text-bg-warning h-100"><div class="card-body">
+          <div class="small">En attente</div><div class="display-6" id="count-pending">{{ stats.pending }}</div>
+        </div></div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card text-bg-success h-100"><div class="card-body">
+          <div class="small">Acceptées</div><div class="display-6" id="count-accepted">{{ stats.accepted }}</div>
+        </div></div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card text-bg-danger h-100"><div class="card-body">
+          <div class="small">Refusées</div><div class="display-6" id="count-refused">{{ stats.refused }}</div>
+        </div></div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card h-100"><div class="card-body">
+          <div class="small text-muted">Total</div><div class="display-6" id="count-total">{{ stats.total }}</div>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="card h-100"><div class="card-body">
+          <div class="small text-muted">Délai moyen entre le dépôt et la décision</div>
+          @if (stats.averageDecisionDelaySeconds !== null) {
+            <div class="display-6" id="average-delay">{{ formatDuration(stats.averageDecisionDelaySeconds) }}</div>
+            <div class="small text-muted">sur les demandes déjà traitées</div>
+          } @else {
+            <div class="fs-5 text-muted" id="average-delay">Aucune demande traitée sur cette période</div>
+          }
+        </div></div>
+      </div>
+      <div class="col-lg-6">
+        <div class="card h-100"><div class="card-body">
+          <div class="small text-muted mb-2">Répartition</div>
+          @if (stats.total > 0) {
+            <div class="progress mb-3" style="height: 1.5rem">
+              <div class="progress-bar bg-warning text-dark" [style.width.%]="share(stats, stats.pending)">{{ stats.pending }}</div>
+              <div class="progress-bar bg-success" [style.width.%]="share(stats, stats.accepted)">{{ stats.accepted }}</div>
+              <div class="progress-bar bg-danger" [style.width.%]="share(stats, stats.refused)">{{ stats.refused }}</div>
+            </div>
+          }
+          <div class="small text-muted">Canal de dépôt</div>
+          <ul class="list-inline mb-0" id="by-channel">
+            @for (channel of channels; track channel) {
+              <li class="list-inline-item"><strong>{{ channelLabel[channel] }}</strong> : {{ stats.byChannel[channel] }}</li>
+            }
+          </ul>
+        </div></div>
+      </div>
+    </div>
+  }
+}

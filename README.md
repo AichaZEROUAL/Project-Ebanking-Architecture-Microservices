@@ -810,5 +810,57 @@ Les montants et dates sont au format français (`15 000,00 MAD`, `21/12/2026 18:
   notification reçue par Kafka avec la pastille « 1 », lecture de la notification, liste « Acceptée » avec le motif.
 - `python scripts/check_credit_api.py` : `35/35 scenarios as expected`.
 
+## Étape 8 : l'espace conseiller dans Angular
+
+Le conseiller (`advisor1`, rôle `ADVISOR`) dispose de deux pages réservées à son rôle (garde `roleGuard('ADVISOR')`) :
+
+| Page | Adresse | Rôle |
+|---|---|---|
+| Demandes | `/demandes` | Toutes les demandes, filtre par statut, décision avec motif |
+| Tableau de bord | `/tableau-de-bord` | Compteurs, délai moyen, filtre sur la période de dépôt |
+
+### Consulter et traiter les demandes
+
+La liste affiche **les demandes des deux canaux** (colonne « Canal » : Application web ou Telegram) avec le client,
+le montant, la durée, le statut et, une fois traitée, la décision, son motif et le conseiller. Le bouton **Traiter**
+n'apparaît que sur les demandes en attente.
+
+![Demandes de deux clients, toutes en attente](docs/images/conseiller-demandes.png)
+
+Un panneau permet d'**Accepter** ou de **Refuser** avec un **motif obligatoire** (un motif vide ou fait d'espaces est
+refusé dans la page : rien n'est envoyé). Le bouton est désactivé pendant l'envoi, donc plusieurs clics n'envoient
+qu'une décision. Si le serveur répond **409** (demande déjà traitée par un autre conseiller), la page l'explique et
+recharge l'état réel de la liste. La décision est ensuite publiée sur Kafka et le client en est notifié (étape 7).
+
+![Décision : le motif est obligatoire](docs/images/conseiller-motif-obligatoire.png)
+
+![Après la décision : demande acceptée, avec son motif](docs/images/conseiller-apres-decision.png)
+
+### Tableau de bord
+
+Il affiche, pour les demandes **déposées** dans la période choisie, le nombre de demandes **en attente, acceptées et
+refusées**, le total, le **délai moyen entre le dépôt et la décision** (sur les demandes déjà traitées, écrit
+« 1 min 16 s », « 2 h 15 min »...) et la répartition par canal. Le **filtre de période** (dates de début et de fin,
+incluses, chacune facultative) est refusé dans la page si la fin précède le début ; **Réinitialiser** supprime le
+filtre. Les chiffres viennent de `GET /credit-requests/stats` (étape 3) : les demandes d'Angular et de Telegram
+alimentent les mêmes indicateurs.
+
+![Tableau de bord du conseiller, période du jour](docs/images/conseiller-tableau-de-bord.png)
+
+### Vérification
+
+- **Tests** : `cd ebank-frontend; npm test` (93 tests). Pour les demandes : deux canaux dans la liste, « Traiter »
+  seulement sur les demandes en attente, filtre envoyé au serveur, motif obligatoire (vide ou espaces), décision
+  envoyée une seule fois malgré plusieurs clics, refus, 409, annulation. Pour le tableau de bord : compteurs, délai
+  absent, période envoyée, début seul ou fin seule, période inversée sans appel au serveur, réinitialisation.
+- **Navigateur réel** (Chrome, Keycloak, Kafka, gateway, services) : `client1` et `client2` déposent trois demandes ;
+  `advisor1` les voit, essaie de décider sans motif (refusé), accepte la première avec un motif dans l'interface,
+  refuse la deuxième, filtre « En attente » (une seule ligne). Tableau de bord : 1 en attente, 1 acceptée, 1 refusée,
+  3 au total, délai moyen **1 min 16 s**, identique aux 76 s de l'API ; une période dans le futur donne 0, la période du
+  jour donne 3, une période inversée est refusée.
+- Un défaut a été trouvé grâce à la capture : l'intitulé de la période affichait « du 20/12 » pour le 21/12, car il
+  reprenait les instants renvoyés par le serveur dans le fuseau du navigateur. Il est maintenant écrit à partir des
+  dates saisies, et un test le vérifie.
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

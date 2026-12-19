@@ -6,7 +6,14 @@
     </p>
     <p class="mb-0">
       Votre profil :
-      @if (auth.isClient()) {
+      @if (auth.isAdvisor()) {
+      <hr />
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" routerLink="/demandes"><i class="bi bi-inboxes me-1"></i>Traiter les demandes</a>
+        <a class="btn btn-outline-primary" routerLink="/tableau-de-bord"><i class="bi bi-speedometer2 me-1"></i>Tableau de bord</a>
+      </div>
+    }
+    @if (auth.isClient()) {
         <span class="badge text-bg-primary me-1">Client</span>
       }
       @if (auth.isAdvisor()) {

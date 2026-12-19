@@ -54,7 +54,7 @@ describe('roleGuard', () => {
       expect(canOpen(path, ['ADVISOR'])).toBe(false);
     });
 
-    it.each(['comptes', 'assistant'])('%s is for advisors only', (path) => {
+    it.each(['demandes', 'tableau-de-bord', 'comptes', 'assistant'])('%s is for advisors only', (path) => {
       expect(canOpen(path, ['ADVISOR'])).toBe(true);
       expect(canOpen(path, ['CLIENT'])).toBe(false);
     });

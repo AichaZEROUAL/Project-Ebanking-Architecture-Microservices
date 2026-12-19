@@ -42,11 +42,11 @@ describe('App', () => {
     expect(links(page)).toEqual(['Accueil', 'Nouvelle demande', 'Mes demandes', 'Notifications']);
   });
 
-  it('shows the accounts and the assistant to an advisor, who has no notification bell', async () => {
+  it('shows the advisor space, the accounts and the assistant to an advisor, who has no notification bell', async () => {
     const { fixture, page, http } = create(['ADVISOR']);
     await fixture.whenStable();
 
-    expect(links(page)).toEqual(['Accueil', 'Comptes', 'Assistant']);
+    expect(links(page)).toEqual(['Accueil', 'Demandes', 'Tableau de bord', 'Comptes', 'Assistant']);
     await tick();
     http.expectNone(`${API_URL}/notifications/mine/unread-count`);
   });

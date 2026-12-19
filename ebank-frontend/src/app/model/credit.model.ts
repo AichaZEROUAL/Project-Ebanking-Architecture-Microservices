@@ -32,3 +32,22 @@ export interface AppNotification {
   createdAt: string;
   read: boolean;
 }
+
+/** What the advisor sends to accept or refuse a request: the reason is always required. */
+export interface DecisionForm {
+  decision: 'ACCEPTED' | 'REFUSED';
+  reason: string;
+}
+
+/** Figures of the advisor's dashboard for the requests filed in a period (both channels together). */
+export interface CreditStats {
+  from: string | null;
+  to: string | null;
+  total: number;
+  pending: number;
+  accepted: number;
+  refused: number;
+  /** Average time between the filing and the decision of the decided requests; null when none is decided. */
+  averageDecisionDelaySeconds: number | null;
+  byChannel: Record<CreditChannel, number>;
+}

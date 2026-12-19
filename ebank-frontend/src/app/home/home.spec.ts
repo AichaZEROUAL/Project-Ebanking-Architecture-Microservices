@@ -33,7 +33,10 @@ describe('Home', () => {
     expect(client).toContain('Mes demandes');
     expect(client).toContain('Mes notifications');
     TestBed.resetTestingModule();
-    expect(render(['ADVISOR'])).not.toContain('Déposer une demande');
+    const advisor = render(['ADVISOR']);
+    expect(advisor).not.toContain('Déposer une demande');
+    expect(advisor).toContain('Traiter les demandes');
+    expect(advisor).toContain('Tableau de bord');
   });
 
   it('says so when the user has no role', () => {
