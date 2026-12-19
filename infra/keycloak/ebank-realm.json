@@ -1,0 +1,89 @@
+{
+  "realm": "ebank",
+  "displayName": "E-Bank",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "accessTokenLifespan": 900,
+  "roles": {
+    "realm": [
+      { "name": "CLIENT", "description": "Bank customer: files and follows its own credit requests" },
+      { "name": "ADVISOR", "description": "Bank advisor: reads and decides the credit requests, sees the dashboard" },
+      { "name": "BOT", "description": "Service account of the Telegram bot (MCP calls)" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "ebank-angular",
+      "name": "E-Bank Angular application",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:4200/*"],
+      "webOrigins": ["http://localhost:4200"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/*"
+      }
+    },
+    {
+      "clientId": "ebank-demo-cli",
+      "name": "Demo scripts (password grant, never used by the applications)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true
+    },
+    {
+      "clientId": "ebank-bot",
+      "name": "E-Bank Telegram bot (service account)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${EBANK_BOT_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "client1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Aicha",
+      "lastName": "Client",
+      "email": "client1@ebank.test",
+      "credentials": [{ "type": "password", "value": "demo1234", "temporary": false }],
+      "realmRoles": ["CLIENT"]
+    },
+    {
+      "username": "client2",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Mohamed",
+      "lastName": "Client",
+      "email": "client2@ebank.test",
+      "credentials": [{ "type": "password", "value": "demo1234", "temporary": false }],
+      "realmRoles": ["CLIENT"]
+    },
+    {
+      "username": "advisor1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Imane",
+      "lastName": "Conseillere",
+      "email": "advisor1@ebank.test",
+      "credentials": [{ "type": "password", "value": "demo1234", "temporary": false }],
+      "realmRoles": ["ADVISOR"]
+    },
+    {
+      "username": "service-account-ebank-bot",
+      "enabled": true,
+      "serviceAccountClientId": "ebank-bot",
+      "realmRoles": ["BOT"]
+    }
+  ]
+}

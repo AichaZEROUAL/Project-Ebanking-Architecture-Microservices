@@ -438,5 +438,65 @@ Vérification réelle dans Chrome : la longueur du texte affiché passe par 14 v
 
 ![Réponse du chatbot en cours de streaming](docs/images/angular-chatbot-streaming.png)
 
+---
+
+# Partie 4 : demandes de crédit sécurisées (Kafka, Keycloak, Telegram via MCP)
+
+## Étape 1 : infrastructure Docker (Kafka et Keycloak)
+
+Le fichier [`docker-compose.yml`](docker-compose.yml) démarre deux composants d'infrastructure :
+
+| Conteneur | Image | Port | Rôle |
+|---|---|---|---|
+| `ebank-kafka` | `apache/kafka:4.4.0` (mode KRaft, un seul nœud) | 9092 | Événements de crédit |
+| `ebank-kafka-init` | idem (tâche unique) | | Crée les deux topics puis s'arrête |
+| `ebank-keycloak` | `quay.io/keycloak/keycloak:26.8.4` | 8180 | Authentification OpenID Connect / OAuth 2.0 |
+
+**Lancement** (Docker Desktop doit être démarré) :
+
+```powershell
+Copy-Item .env.example .env     # puis choisir les deux valeurs dans .env (fichier ignoré par git)
+docker compose up -d
+docker compose ps
+```
+
+Le premier démarrage télécharge les images. `.env` contient le mot de passe de l'administrateur Keycloak et le
+secret du client `ebank-bot`. Arrêt : `docker compose stop` (ou `down`, avec `-v` pour oublier les données Keycloak).
+
+### Configuration de Kafka
+
+| Paramètre | Valeur |
+|---|---|
+| Adresse pour les applications (`bootstrap-servers`) | `localhost:9092` |
+| Topics | `credit.request.created` et `credit.request.decided` (1 partition) |
+| Clé des messages | la référence de la demande (`CR-XXXXXXXX`) |
+| Création automatique des topics | désactivée : ils sont créés par `kafka-init` |
+
+Les services de crédit et de notification utiliseront chacun leur propre groupe de consommateurs.
+
+### Keycloak : realm `ebank`
+
+Le realm est **exporté dans le dépôt** ([`infra/keycloak/ebank-realm.json`](infra/keycloak/ebank-realm.json)) et importé
+automatiquement au premier démarrage : l'installation est reproductible, sans configuration manuelle.
+Console d'administration : `http://localhost:8180` (utilisateur `admin`, mot de passe `KEYCLOAK_ADMIN_PASSWORD` de `.env`).
+
+| Élément | Détail |
+|---|---|
+| Rôles | `CLIENT` (dépose et suit ses demandes), `ADVISOR` (traite les demandes, tableau de bord), `BOT` (compte de service du bot Telegram) |
+| Client `ebank-angular` | public, code d'autorisation avec PKCE (S256), redirection `http://localhost:4200/*` |
+| Client `ebank-bot` | confidentiel, *client credentials* (secret `EBANK_BOT_CLIENT_SECRET`), son compte de service a le rôle `BOT` |
+| Client `ebank-demo-cli` | uniquement pour les scripts de démonstration (mot de passe direct) ; les applications ne l'utilisent pas |
+
+**Comptes de démonstration** (données fictives, mot de passe `demo1234`) :
+
+| Utilisateur | Rôle | Usage |
+|---|---|---|
+| `client1` | `CLIENT` | dépôts depuis Angular et Telegram, suivi, notifications |
+| `client2` | `CLIENT` | vérifier qu'un client ne voit pas les demandes d'un autre |
+| `advisor1` | `ADVISOR` | traitement des demandes, tableau de bord |
+
+Vérification faite avec les jetons réels : `client1` et `client2` obtiennent le rôle `CLIENT`, `advisor1` le rôle
+`ADVISOR`, le compte de service `ebank-bot` le rôle `BOT` ; un mauvais mot de passe ou un mauvais secret est refusé.
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
