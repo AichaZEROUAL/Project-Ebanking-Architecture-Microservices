@@ -10,6 +10,12 @@ Application e-banking en architecture micro-services (Spring Boot 4.1, Spring Cl
 | `gateway-service` | 8888 | Point d'entrée unique (Spring Cloud Gateway) |
 | `customer-service` | 8056 | Gestion des clients |
 | `ebank-service` | 8057 | Gestion des comptes bancaires |
+| `ai-agent` | 8060 | Chatbot Spring AI, bots Telegram et Discord |
+| `credit-service` | 8058 | Demandes de crédit, liaison Telegram, outils MCP du bot |
+| `notification-service` | 8059 | Notifications des décisions |
+| `ebank-frontend` | 4200 | Application Angular |
+
+Le **schéma d'architecture**, le **lancement complet** et les **scénarios de démonstration** sont au début de la partie 4.
 
 Chaque service est un projet Maven indépendant, lancé avec :
 
@@ -442,6 +448,171 @@ Vérification réelle dans Chrome : la longueur du texte affiché passe par 14 v
 
 # Partie 4 : demandes de crédit sécurisées (Kafka, Keycloak, Telegram via MCP)
 
+## Architecture
+
+```mermaid
+flowchart LR
+    client(["Client / Conseiller<br/>navigateur"])
+    tg(["Client<br/>Telegram"])
+
+    web["ebank-frontend<br/>Angular :4200"]
+    kc["Keycloak :8180<br/>realm ebank"]
+    gw["gateway-service<br/>:8888"]
+    bot["ai-agent :8060<br/>bot Telegram + client MCP"]
+    credit["credit-service :8058<br/>API REST + serveur MCP<br/>base + table outbox"]
+    notif["notification-service :8059<br/>base propre"]
+
+    subgraph kafka["Kafka :9092"]
+        created[["credit.request.created"]]
+        decided[["credit.request.decided"]]
+    end
+
+    client --> web
+    web -- "1. connexion OIDC + PKCE" --> kc
+    web -- "2. REST + jeton" --> gw
+    gw -- "/credit-requests, /telegram-link" --> credit
+    gw -- "/notifications" --> notif
+
+    tg -- "messages" --> bot
+    bot -- "jeton du compte de service (BOT)" --> kc
+    bot -- "appels MCP + jeton BOT" --> credit
+
+    credit -- "après commit (outbox), clé = référence" --> created
+    credit -- "après la décision" --> decided
+    decided -- "consomme, sans doublon (eventId)" --> notif
+
+    credit -. "vérifie les jetons" .-> kc
+    notif -. "vérifie les jetons" .-> kc
+```
+
+Tous les services s'enregistrent dans `discovery-service` (Eureka, 8761). `customer-service` et `ebank-service`
+(parties 1 et 2) ne figurent pas sur le schéma : le parcours de crédit ne les utilise pas. L'agent IA s'en sert par MCP,
+et ne démarre pas sans eux. L'agent n'est pas derrière la gateway. Le topic `credit.request.created` n'a pas encore de
+consommateur ; seul `credit.request.decided` est lu, par `notification-service`.
+
+### Les deux parcours de dépôt
+
+```mermaid
+sequenceDiagram
+    actor C as Client
+    participant A as Angular
+    participant K as Keycloak
+    participant T as Bot (ai-agent)
+    participant S as credit-service
+    participant Q as Kafka
+    participant N as notification-service
+
+    C->>A: ouvre l'application
+    A->>K: connexion (OIDC + PKCE)
+    K-->>A: jeton avec le rôle CLIENT
+
+    rect rgb(235, 244, 255)
+    note over C,S: Parcours 1 : Angular
+    C->>A: montant, durée, confirmation
+    A->>S: POST /credit-requests (via la gateway, avec le jeton)
+    S-->>A: référence, statut PENDING
+    end
+
+    rect rgb(236, 250, 240)
+    note over C,S: Parcours 2 : Telegram via MCP
+    A->>S: demande un code de liaison
+    S-->>A: code à 6 chiffres (10 minutes, usage unique)
+    C->>T: /lier code
+    T->>K: client credentials
+    K-->>T: jeton avec le rôle BOT
+    T->>S: MCP linkTelegramAccount
+    C->>T: /credit, montant, durée
+    T-->>C: récapitulatif
+    C->>T: oui (confirmation explicite)
+    T->>S: MCP submitCreditRequest (identité issue de la liaison)
+    S-->>T: référence, statut PENDING
+    T-->>C: référence
+    end
+
+    S->>Q: credit.request.created (après commit)
+    note over S: le conseiller accepte ou refuse avec un motif (Angular)
+    S->>Q: credit.request.decided
+    Q->>N: événement de décision
+    A->>N: GET /notifications/mine
+    N-->>A: notification
+```
+
+## Lancer l'application
+
+### Prérequis
+
+Java 25, Maven (ou les wrappers `mvnw`), Node.js avec npm, Docker Desktop démarré, Python 3 (pour les scripts de
+scénarios). Pour le chatbot : une clé API Gemini, et un token de bot Telegram (Discord est facultatif).
+
+### 1. Secrets (une seule fois)
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item ai-agent/secrets.properties.example ai-agent/secrets.properties
+```
+
+Remplir les deux fichiers (ignorés par git) : mot de passe administrateur Keycloak et secret du bot dans `.env` ; clé
+Gemini et token Telegram dans `ai-agent/secrets.properties`. Le secret de `.env` est lu à l'import du realm : le
+changer ensuite demande de recréer le conteneur Keycloak (`docker compose down` puis `up -d`).
+
+### 2. Kafka et Keycloak
+
+```powershell
+docker compose up -d
+docker compose ps
+```
+
+Attendre que les deux conteneurs soient `healthy`. Kafka écoute sur `localhost:9092` ; le conteneur `kafka-init` crée les
+topics `credit.request.created` et `credit.request.decided` (clé des messages : la référence de la demande). Le realm
+`ebank` est importé automatiquement.
+
+### 3. Services, dans cet ordre (un terminal par service)
+
+| Ordre | Dossier | Commande |
+|---|---|---|
+| 1 | `discovery-service` | `./mvnw spring-boot:run` |
+| 2 | `gateway-service`, `customer-service`, `ebank-service`, `credit-service`, `notification-service` | `./mvnw spring-boot:run` |
+| 3 | `ai-agent` (après `customer-service` et `ebank-service`) | `./mvnw spring-boot:run` |
+| 4 | `ebank-frontend` | `npm install` puis `npm start` |
+
+Attendre environ 30 secondes après le démarrage des services : la gateway doit les découvrir dans Eureka (sinon réponses
+**503**). Application : `http://localhost:4200`.
+
+### Comptes de démonstration (données fictives, mot de passe `demo1234`)
+
+| Compte | Rôle | Usage |
+|---|---|---|
+| `client1` | `CLIENT` | dépôts (Angular et Telegram), suivi, notifications |
+| `client2` | `CLIENT` | vérifier qu'un client ne voit pas les demandes d'un autre |
+| `advisor1` | `ADVISOR` | traitement des demandes, tableau de bord |
+
+Console Keycloak : `http://localhost:8180` (`admin`, mot de passe de `.env`). Interface Kafka, facultative :
+`docker compose --profile tools up -d kafka-ui`, puis `http://localhost:8090`.
+
+## Scénarios à tester
+
+| # | Scénario | Comment | Résultat attendu |
+|---|---|---|---|
+| 1 | Dépôt Angular | `client1` : *Nouvelle demande*, confirmer | référence, statut « En attente » |
+| 2 | Liaison Telegram | `client1` : page *Telegram*, puis `/lier CODE` au bot | compte associé |
+| 3 | Dépôt Telegram | `/credit`, montant, durée, `oui` | référence, canal « Telegram » |
+| 4 | Dépôt interrompu | `/credit`, montant, durée, puis `non` ou aucune réponse | aucune demande créée |
+| 5 | Les deux demandes côté conseiller | `advisor1` : *Demandes* | les deux canaux dans la même liste |
+| 6 | Décision | `advisor1` : *Traiter* la demande Telegram, avec un motif | statut mis à jour, motif conservé |
+| 7 | Tableau de bord | `advisor1` : *Tableau de bord* | compteurs, délai moyen, filtre de période |
+| 8 | Statut côté client | `client1` : *Mes demandes* et *Notifications* | décision et notification |
+| 9 | Droits côté serveur | `python scripts/check_credit_api.py` | `35/35` : autre client, tableau de bord et décision refusés (403) |
+| 10 | Consommateur arrêté | arrêter `notification-service` (Ctrl+C), décider une demande, le relancer | la notification arrive au redémarrage |
+| 11 | Événement rejoué | `python scripts/replay_decision_event.py CR-XXXXXXXX` | toujours une seule notification |
+| 12 | Extension : suivi | `/mes_demandes`, `/statut CR-XXXXXXXX` | ses demandes uniquement |
+
+### Arrêter et repartir de zéro
+
+`Ctrl+C` dans chaque terminal, puis `docker compose stop`. Pour repartir de données vides : `docker compose down`, puis
+supprimer `credit-service/data` et `notification-service/data`. Les identifiants Keycloak changent alors et le compte
+Telegram doit être lié à nouveau.
+
+
 ## Étape 1 : infrastructure Docker (Kafka et Keycloak)
 
 Le fichier [`docker-compose.yml`](docker-compose.yml) démarre deux composants d'infrastructure :
@@ -731,8 +902,12 @@ connexion de Keycloak (en français), puis revient dans l'application. Toute l'i
   avec un bouton **Se déconnecter** (déconnexion Keycloak, retour à la page de connexion).
 
 > Les gardes améliorent l'interface mais ne sont **pas** la sécurité : les droits sont appliqués par les serveurs
-> (403). Les pages `Comptes` et `Assistant` s'appuient sur `ebank-service`, `customer-service` et `ai-agent`, qui seront
-> protégés au dernier commit de cette partie.
+> (403), pour les demandes de crédit, les notifications et la liaison Telegram.
+>
+> **Limite connue :** `customer-service`, `ebank-service` et `ai-agent` (parties 1 et 2) ne sont **pas** protégés par
+> Keycloak. Les pages `Comptes` et `Assistant` sont réservées au conseiller dans l'interface seulement : ces services
+> répondent aussi sans jeton. De même, toute personne qui écrit au bot Telegram ou Discord peut interroger l'assistant
+> sur les clients et les comptes, et lui en faire créer.
 
 | Compte | Ce qu'il voit |
 |---|---|
