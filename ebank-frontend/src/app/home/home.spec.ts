@@ -32,6 +32,7 @@ describe('Home', () => {
     expect(client).toContain('Déposer une demande de crédit');
     expect(client).toContain('Mes demandes');
     expect(client).toContain('Mes notifications');
+    expect(client).toContain('Associer Telegram');
     TestBed.resetTestingModule();
     const advisor = render(['ADVISOR']);
     expect(advisor).not.toContain('Déposer une demande');

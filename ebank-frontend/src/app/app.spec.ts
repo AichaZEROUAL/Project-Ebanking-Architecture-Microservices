@@ -39,7 +39,7 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(page.querySelector('.navbar-brand')?.textContent).toContain('E-Bank');
-    expect(links(page)).toEqual(['Accueil', 'Nouvelle demande', 'Mes demandes', 'Notifications']);
+    expect(links(page)).toEqual(['Accueil', 'Nouvelle demande', 'Mes demandes', 'Telegram', 'Notifications']);
   });
 
   it('shows the advisor space, the accounts and the assistant to an advisor, who has no notification bell', async () => {

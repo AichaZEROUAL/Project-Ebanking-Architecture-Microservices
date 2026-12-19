@@ -49,7 +49,7 @@ describe('roleGuard', () => {
       );
     }
 
-    it.each(['nouvelle-demande', 'mes-demandes', 'notifications'])('%s is for customers only', (path) => {
+    it.each(['nouvelle-demande', 'mes-demandes', 'notifications', 'telegram'])('%s is for customers only', (path) => {
       expect(canOpen(path, ['CLIENT'])).toBe(true);
       expect(canOpen(path, ['ADVISOR'])).toBe(false);
     });

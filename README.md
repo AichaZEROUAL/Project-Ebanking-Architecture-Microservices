@@ -862,5 +862,62 @@ alimentent les mêmes indicateurs.
   reprenait les instants renvoyés par le serveur dans le fuseau du navigateur. Il est maintenant écrit à partir des
   dates saisies, et un test le vérifie.
 
+## Étape 9 : liaison du compte Telegram à l'identité du client
+
+Pour déposer une demande depuis Telegram, le bot doit savoir **quel client E-Bank** lui écrit, sans croire ce que dit
+la personne dans le chat. La liaison se fait donc depuis une session **Angular authentifiée** (identité vérifiée
+par Keycloak) :
+
+1. Le client ouvre la page **Telegram** (`/telegram`), connecté, et génère un **code à 6 chiffres**.
+2. Il envoie `/lier CODE` à son bot Telegram.
+3. Le bot appelle l'outil MCP `linkTelegramAccount` de `credit-service` avec **l'identifiant Telegram de l'expéditeur
+   fourni par Telegram** (jamais pris dans le texte) et le code. `credit-service` associe ce compte Telegram à
+   l'identité du client qui a généré le code.
+4. La page Angular, qui surveille l'état, affiche la liaison dès qu'elle est faite.
+
+![Page Telegram : code de liaison et compte à rebours](docs/images/telegram-code-angular.png)
+
+### Règles
+
+| Règle | Détail |
+|---|---|
+| Code | 6 chiffres aléatoires, **valable 10 minutes**, **à usage unique** |
+| Un nouveau code | annule le précédent du même client |
+| Le dernier lien gagne | un compte Telegram passe à la nouvelle identité ; un client qui lie un nouveau compte libère l'ancien |
+| Essais limités | après **5 codes faux en 10 minutes**, le compte Telegram est bloqué quelques minutes, même avec le bon code (un code à 6 chiffres ne doit pas pouvoir être deviné) |
+| Dissocier | bouton **Dissocier** (avec confirmation) dans Angular |
+
+API de `credit-service` pour Angular (rôle `CLIENT`, l'identité est celle du jeton) : `POST /telegram-link/code`,
+`GET /telegram-link` (état), `DELETE /telegram-link`. Un conseiller ou le bot reçoivent **403**.
+
+### Sécurité du bot et de MCP
+
+- Le serveur MCP de `credit-service` (`/mcp`) est **réservé au rôle `BOT`** : sans jeton **401**, client ou conseiller
+  **403** (vérifié par des tests et sur le service qui tourne).
+- Le bot s'authentifie avec le **compte de service Keycloak `ebank-bot`** (flux *client credentials*,
+  [`BotTokenProvider`](ai-agent/src/main/java/org/aichazeroual/aiagent/credit/BotTokenProvider.java)). Le secret vient
+  du fichier `.env` (ignoré par git) : `ai-agent` le lit sans qu'il apparaisse dans le code ni dans les logs.
+- Les outils du bot sont appelés par le **code** du bot, avec un client MCP séparé
+  ([`CreditMcpClient`](ai-agent/src/main/java/org/aichazeroual/aiagent/credit/CreditMcpClient.java)) : ils ne sont
+  **jamais donnés au modèle de langage**, qui ne peut donc pas lier un compte ni, plus tard, déposer une demande.
+  Les commandes (`/start`, `/lier`, `/aide`) sont traitées par
+  [`TelegramCommands`](ai-agent/src/main/java/org/aichazeroual/aiagent/telegram/TelegramCommands.java), sans IA.
+- Si `credit-service` est arrêté, le bot répond « Le service de crédit est momentanément indisponible » ; la connexion MCP
+  est rouverte automatiquement une fois en cas d'échec.
+
+### Vérification réelle avec Telegram
+
+Tests : `credit-service` (54 tests : codes, expiration à 10 min, usage unique, dernier lien gagnant, blocage après
+5 échecs, droits, sécurité de `/mcp`), `ai-agent` (21 tests : commandes, client MCP, jeton) et Angular (105 tests,
+dont la page Telegram : code, compte à rebours, expiration, détection de la liaison, dissociation).
+
+Essai avec le vrai bot : `/lier 000000` est refusé (❌), le bon code est accepté (✅), le même code envoyé une deuxième fois est
+refusé (usage unique). Les logs montrent une seule liaison et l'API indique `client1` lié, `client2` non lié ; la page
+Angular a affiché la liaison toute seule.
+
+![Conversation Telegram : mauvais code, bon code, code réutilisé](docs/images/telegram-liaison-bot.png)
+
+![Page Telegram après la liaison](docs/images/telegram-liaison-angular.png)
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

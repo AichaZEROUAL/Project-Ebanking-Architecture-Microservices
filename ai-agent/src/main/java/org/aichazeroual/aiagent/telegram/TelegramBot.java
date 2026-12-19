@@ -14,6 +14,7 @@ import org.springframework.web.client.RestClient;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Telegram chatbot: reads the messages sent to the bot (long polling on the Bot API, no public URL
@@ -27,12 +28,14 @@ public class TelegramBot {
     private static final ParameterizedTypeReference<Map<String, Object>> JSON_MAP = new ParameterizedTypeReference<>() {};
 
     private final AiAgent aiAgent;
+    private final TelegramCommands commands;
     private final String token;
     private final RestClient http;
     private volatile boolean running = true;
 
-    public TelegramBot(AiAgent aiAgent, @Value("${telegram.bot.token}") String token) {
+    public TelegramBot(AiAgent aiAgent, TelegramCommands commands, @Value("${telegram.bot.token}") String token) {
         this.aiAgent = aiAgent;
+        this.commands = commands;
         this.token = token.trim();
         this.http = RestClient.builder().baseUrl("https://api.telegram.org/bot" + this.token).build();
     }
@@ -84,15 +87,19 @@ public class TelegramBot {
             return; // not a text message
         }
         long chatId = ((Number) ((Map<?, ?>) message.get("chat")).get("id")).longValue();
+        // the identity of the sender, given by Telegram itself (never taken from the text of the message)
+        long userId = message.get("from") instanceof Map<?, ?> from && from.get("id") instanceof Number id
+                ? id.longValue() : chatId;
         log.info("Telegram message received (chat {}, {} characters)", chatId, text.length());
         // one virtual thread per message: a slow answer does not block the other conversations
-        Thread.ofVirtual().start(() -> answer(chatId, text));
+        Thread.ofVirtual().start(() -> answer(chatId, userId, text));
     }
 
-    private void answer(long chatId, String text) {
+    private void answer(long chatId, long userId, String text) {
         try {
-            if (text.startsWith("/start")) {
-                send(chatId, "Bonjour ! Je suis l'assistant e-banking. Posez-moi vos questions sur les clients et les comptes bancaires.");
+            Optional<String> commandAnswer = commands.handle(userId, text);   // /start, /lier, /aide...
+            if (commandAnswer.isPresent()) {
+                send(chatId, commandAnswer.get());
                 return;
             }
             sendAction(chatId, "typing");

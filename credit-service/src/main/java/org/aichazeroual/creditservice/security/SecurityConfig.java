@@ -30,6 +30,12 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health/**").permitAll()
+                        // the MCP server (tools of the Telegram bot): only the service account of the bot
+                        .requestMatchers("/mcp", "/mcp/**").hasRole("BOT")
+                        // linking of the Telegram account of a customer, from Angular
+                        .requestMatchers(HttpMethod.POST, "/telegram-link/code").hasRole("CLIENT")
+                        .requestMatchers(HttpMethod.GET, "/telegram-link").hasRole("CLIENT")
+                        .requestMatchers(HttpMethod.DELETE, "/telegram-link").hasRole("CLIENT")
                         // customer
                         .requestMatchers(HttpMethod.POST, "/credit-requests").hasRole("CLIENT")
                         .requestMatchers(HttpMethod.GET, "/credit-requests/mine").hasRole("CLIENT")

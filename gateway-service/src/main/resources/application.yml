@@ -32,6 +32,11 @@ spring:
               uri: lb://credit-service
               predicates:
                 - Path=/credit-requests/**
+            # linking of the Telegram account of a customer (code generated from Angular)
+            - id: telegram-link
+              uri: lb://credit-service
+              predicates:
+                - Path=/telegram-link/**
             # notifications of the customer (read by Angular): same Keycloak token, checked by the service
             - id: notification-service
               uri: lb://notification-service

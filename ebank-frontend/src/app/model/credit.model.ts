@@ -51,3 +51,14 @@ export interface CreditStats {
   averageDecisionDelaySeconds: number | null;
   byChannel: Record<CreditChannel, number>;
 }
+
+/** The one-time code a customer sends to the Telegram bot to link its Telegram account. */
+export interface TelegramLinkCode {
+  code: string;
+  expiresAt: string;
+}
+
+export interface TelegramLinkStatus {
+  linked: boolean;
+  linkedAt: string | null;
+}
