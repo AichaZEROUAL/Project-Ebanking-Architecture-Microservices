@@ -39,3 +39,6 @@ application-secret*.properties
 ### VS Code ###
 .vscode/
 out/
+### Local H2 database files (credit-service, notification-service) ###
+**/data/*.mv.db
+**/data/*.trace.db

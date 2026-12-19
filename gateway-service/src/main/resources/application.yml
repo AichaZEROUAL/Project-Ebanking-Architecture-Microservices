@@ -26,6 +26,12 @@ spring:
               uri: lb://ebank-service
               predicates:
                 - Path=/accounts/**
+            # credit requests: the Authorization header (Keycloak token) is passed on to the service,
+            # which checks it and applies the rights
+            - id: credit-service
+              uri: lb://credit-service
+              predicates:
+                - Path=/credit-requests/**
 
 server:
   port: 8888

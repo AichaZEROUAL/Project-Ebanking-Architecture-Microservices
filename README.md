@@ -498,5 +498,69 @@ Console d'administration : `http://localhost:8180` (utilisateur `admin`, mot de 
 Vérification faite avec les jetons réels : `client1` et `client2` obtiennent le rôle `CLIENT`, `advisor1` le rôle
 `ADVISOR`, le compte de service `ebank-bot` le rôle `BOT` ; un mauvais mot de passe ou un mauvais secret est refusé.
 
+Realm `ebank` après l'import automatique (console d'administration) :
+
+![Keycloak : utilisateurs du realm ebank](docs/images/keycloak-users.png)
+
+![Keycloak : rôles du realm ebank](docs/images/keycloak-roles.png)
+
+## Étape 2 : `credit-service` (demandes de crédit et droits côté serveur)
+
+[`credit-service`](credit-service) (port 8058) gère les demandes de crédit, avec **sa propre base** (H2 en fichier,
+`credit-service/data/`, ignorée par git : les demandes survivent à un redémarrage). Il s'enregistre dans Eureka
+et la gateway lui route `/credit-requests/**`.
+
+**Règles métier** (les mêmes pour tous les canaux, Angular aujourd'hui, Telegram ensuite) :
+- une demande enregistrée reçoit une **référence** (`CR-` + 8 caractères, par exemple `CR-LEBZNUXN`) et le statut
+  **PENDING** (« En attente ») ;
+- montant entre 1 et 10 000 000, durée entre 1 et 360 mois (sinon **400**) ;
+- le conseiller l'**accepte ou la refuse avec un motif obligatoire** (sinon **400**) ;
+- une demande traitée **conserve sa décision** : une seconde décision est refusée (**409**).
+
+| Méthode | URL | Qui ? | Rôle |
+|---|---|---|---|
+| POST | `/credit-requests` | `CLIENT` | Dépose une demande `{amount, durationMonths}` |
+| GET | `/credit-requests/mine` | `CLIENT` | Ses propres demandes |
+| GET | `/credit-requests/{reference}` | `CLIENT` (la sienne) ou `ADVISOR` | Une demande |
+| GET | `/credit-requests?status=` | `ADVISOR` | Toutes les demandes |
+| POST | `/credit-requests/{reference}/decision` | `ADVISOR` | `{decision: ACCEPTED/REFUSED, reason}` |
+
+**Sécurité** ([`SecurityConfig`](credit-service/src/main/java/org/aichazeroual/creditservice/security/SecurityConfig.java)) :
+`credit-service` est un **serveur de ressources OAuth 2.0** (Spring Security) : chaque appel doit porter un jeton
+Keycloak du realm `ebank` (`Authorization: Bearer ...`), signature et émetteur vérifiés. Les rôles viennent du
+jeton (`realm_access.roles`). Les droits sont appliqués **côté serveur**, l'interface Angular ne fait que les
+refléter :
+- sans jeton ou avec un jeton invalide : **401** ;
+- un client qui lit la demande d'un autre client, liste toutes les demandes ou décide : **403** ;
+- un conseiller qui dépose une demande : **403** ;
+- le propriétaire d'une demande est l'identité du jeton (`sub`, jamais un champ du corps de la requête).
+
+**Tests** : `cd credit-service; ./mvnw test` (18 tests, dont 17 sur l'API avec le vrai filtre de sécurité).
+
+Le service est enregistré dans Eureka (avec la gateway qui lui route les requêtes) :
+
+![Eureka : credit-service enregistré](docs/images/eureka-credit-service.png)
+
+**Scénarios avec les vrais jetons Keycloak**, à travers la gateway : démarrer Keycloak
+(`docker compose up -d keycloak`), `discovery-service`, `gateway-service` et `credit-service`, puis
+
+```powershell
+python scripts/check_credit_api.py
+```
+
+Résultat obtenu : `16/16 scenarios as expected`
+
+```
+[OK] S1  no token                                               -> 401
+[OK] S3  client1 files a request                                -> 201  CR-LEBZNUXN
+[OK] S5  client2 reads client1's request                        -> 403
+[OK] S6  client1 lists every request (advisor only)             -> 403
+[OK] S9  client1 tries to decide                                -> 403
+[OK] S11 decision without a reason                              -> 400
+[OK] S12 advisor accepts with a reason                          -> 200  ACCEPTED
+[OK] S13 a decided request cannot be decided again              -> 409
+...
+```
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

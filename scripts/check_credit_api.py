@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Replays the access-rule scenarios of the credit API through the gateway, with real Keycloak tokens.
+
+Needs: Keycloak, discovery-service, gateway-service and credit-service running.
+Usage:  python scripts/check_credit_api.py [gateway_url] [keycloak_url]
+Only the standard library is used. The exit code is 0 when every scenario gives the expected result.
+"""
+import json
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+GATEWAY = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8888"
+KEYCLOAK = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:8180"
+TOKEN_URL = f"{KEYCLOAK}/realms/ebank/protocol/openid-connect/token"
+DEMO_PASSWORD = "demo1234"  # demo accounts of infra/keycloak/ebank-realm.json (fictitious data)
+
+
+def token(username):
+    data = urllib.parse.urlencode({"grant_type": "password", "client_id": "ebank-demo-cli",
+                                   "username": username, "password": DEMO_PASSWORD}).encode()
+    with urllib.request.urlopen(urllib.request.Request(TOKEN_URL, data), timeout=20) as r:
+        return json.load(r)["access_token"]
+
+
+def call(method, path, tok=None, body=None):
+    headers = {"Content-Type": "application/json"}
+    if tok:
+        headers["Authorization"] = "Bearer " + tok
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(GATEWAY + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read() or "null")
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw)
+        except ValueError:
+            return e.code, raw.decode("utf-8", "replace")
+
+
+results = []
+
+
+def check(name, got, expected, detail=""):
+    ok = got == expected
+    results.append(ok)
+    print(f"  [{'OK' if ok else 'FAIL'}] {name:<58} -> {got}" + ("" if ok else f" (expected {expected})") + (f"  {detail}" if detail else ""))
+
+
+print("Tokens")
+client1, client2, advisor = token("client1"), token("client2"), token("advisor1")
+print("  client1, client2 and advisor1 signed in\n")
+
+print("Authentication")
+check("S1  no token", call("GET", "/credit-requests/mine")[0], 401)
+check("S2  invalid token", call("GET", "/credit-requests/mine", "not.a.token")[0], 401)
+
+print("\nFiling and reading")
+code, req = call("POST", "/credit-requests", client1, {"amount": 25000, "durationMonths": 24})
+check("S3  client1 files a request", code, 201, req.get("reference", "") if isinstance(req, dict) else "")
+ref = req["reference"]
+check("    status is PENDING", req["status"], "PENDING")
+check("S4  client1 lists its requests (contains it)", ref in [r["reference"] for r in call("GET", "/credit-requests/mine", client1)[1]], True)
+check("S5  client2 reads client1's request", call("GET", f"/credit-requests/{ref}", client2)[0], 403)
+check("    client2 does not see it in its own list", ref in [r["reference"] for r in call("GET", "/credit-requests/mine", client2)[1]], False)
+check("S6  client1 lists every request (advisor only)", call("GET", "/credit-requests", client1)[0], 403)
+check("S7  an advisor cannot file a request", call("POST", "/credit-requests", advisor, {"amount": 1000, "durationMonths": 12})[0], 403)
+check("S8  invalid amount", call("POST", "/credit-requests", client1, {"amount": -1, "durationMonths": 12})[0], 400)
+
+print("\nDeciding")
+check("S9  client1 tries to decide", call("POST", f"/credit-requests/{ref}/decision", client1, {"decision": "ACCEPTED", "reason": "me"})[0], 403)
+check("S10 advisor reads any request", call("GET", f"/credit-requests/{ref}", advisor)[0], 200)
+check("S11 decision without a reason", call("POST", f"/credit-requests/{ref}/decision", advisor, {"decision": "ACCEPTED"})[0], 400)
+code, done = call("POST", f"/credit-requests/{ref}/decision", advisor, {"decision": "ACCEPTED", "reason": "Sufficient income"})
+check("S12 advisor accepts with a reason", code, 200, done.get("status", "") if isinstance(done, dict) else "")
+check("S13 a decided request cannot be decided again", call("POST", f"/credit-requests/{ref}/decision", advisor, {"decision": "REFUSED", "reason": "changed"})[0], 409)
+check("S14 client1 sees the decision and the reason", call("GET", f"/credit-requests/{ref}", client1)[1].get("decisionReason"), "Sufficient income")
+
+print(f"\n{sum(results)}/{len(results)} scenarios as expected")
+sys.exit(0 if all(results) else 1)
