@@ -39,7 +39,7 @@ export class Chatbot implements OnDestroy {
       error: (error: HttpErrorResponse) => this.showError(error),
       complete: () => {
         if (this.messages().at(-1)?.text === '') {
-          this.updateLastMessage({ role: 'bot', text: 'The assistant sent an empty answer.', error: true });
+          this.updateLastMessage({ role: 'bot', text: 'L\'assistant a envoyé une réponse vide.', error: true });
         }
       },
     });
@@ -58,8 +58,8 @@ export class Chatbot implements OnDestroy {
   private showError(error: HttpErrorResponse): void {
     const reason =
       error.status === 0
-        ? 'The assistant cannot be reached. Check that ai-agent (port 8060) is running.'
-        : `The assistant could not answer (${error.status} ${error.statusText}). Try again in a moment.`;
+        ? 'L\'assistant est injoignable. Vérifiez que ai-agent (port 8060) est démarré.'
+        : `L'assistant n'a pas pu répondre (${error.status} ${error.statusText}). Réessayez dans un instant.`;
     const partial = this.messages().at(-1)?.text ?? '';
     // keep what was already received, and add the error after it
     this.updateLastMessage(

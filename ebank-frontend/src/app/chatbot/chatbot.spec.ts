@@ -57,7 +57,7 @@ describe('Chatbot', () => {
     await ask('Which accounts does Mohamed have?');
 
     expect(page.textContent).toContain('Which accounts does Mohamed have?');
-    expect(page.textContent).toContain('The assistant is thinking');
+    expect(page.textContent).toContain('L\'assistant réfléchit');
     const req = streamRequest();
     expect(req.request.params.get('question')).toBe('Which accounts does Mohamed have?');
     expect(req.request.params.get('conversationId')).toBeTruthy();
@@ -70,7 +70,7 @@ describe('Chatbot', () => {
     const req = streamRequest();
 
     await receive(req, 'He has ');
-    expect(page.textContent).not.toContain('The assistant is thinking');
+    expect(page.textContent).not.toContain('L\'assistant réfléchit');
     expect(page.querySelector('markdown')?.textContent).toContain('He has');
     expect(page.querySelector('markdown strong')).toBeNull();
 
@@ -104,8 +104,8 @@ describe('Chatbot', () => {
     streamRequest().error(new ProgressEvent('error'));
     await settle();
 
-    expect(page.querySelector('.text-bg-danger')?.textContent).toContain('cannot be reached');
-    expect(page.textContent).not.toContain('The assistant is thinking');
+    expect(page.querySelector('.text-bg-danger')?.textContent).toContain('injoignable');
+    expect(page.textContent).not.toContain('L\'assistant réfléchit');
   });
 
   it('keeps the part of the answer already received when the stream fails', async () => {
@@ -116,7 +116,7 @@ describe('Chatbot', () => {
     await settle();
 
     expect(page.querySelector('markdown')?.textContent).toContain('Here is the be');
-    expect(page.querySelector('.text-bg-danger')?.textContent).toContain('cannot be reached');
+    expect(page.querySelector('.text-bg-danger')?.textContent).toContain('injoignable');
   });
 
   it('reports an empty answer', async () => {
@@ -124,7 +124,7 @@ describe('Chatbot', () => {
     streamRequest().flush('');
     await settle();
 
-    expect(page.querySelector('.text-bg-danger')?.textContent).toContain('empty answer');
+    expect(page.querySelector('.text-bg-danger')?.textContent).toContain('réponse vide');
   });
 
   it('does not send an empty question', async () => {
@@ -139,7 +139,7 @@ describe('Chatbot', () => {
     await settle();
 
     const buttons = Array.from(page.querySelectorAll('button'));
-    (buttons.find((b) => b.textContent?.includes('New conversation')) as HTMLButtonElement).click();
+    (buttons.find((b) => b.textContent?.includes('Nouvelle conversation')) as HTMLButtonElement).click();
     await settle();
 
     expect(page.querySelectorAll('.bubble').length).toBe(0);

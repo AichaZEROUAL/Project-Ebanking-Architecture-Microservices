@@ -709,5 +709,52 @@ Les scénarios S20 à S24 de `python scripts/check_credit_api.py` vérifient aus
 notifié de la décision (par Kafka), que les autres clients ne voient pas sa notification, que le conseiller n'a pas
 de notifications et que le compteur de non lues baisse après lecture.
 
+## Étape 6 : Angular, connexion Keycloak et droits par rôle
+
+L'application Angular exige maintenant une **connexion** : sans session, le navigateur est envoyé sur la page de
+connexion de Keycloak (en français), puis revient dans l'application. Toute l'interface est en **français**.
+
+![Page de connexion Keycloak](docs/images/keycloak-login.png)
+
+**Comment ça marche** :
+- **OpenID Connect, flux « code d'autorisation » avec PKCE** (client public `ebank-angular`, `keycloak-js`) :
+  l'application ne voit jamais le mot de passe, elle reçoit un jeton d'accès.
+  [`AuthService`](ebank-frontend/src/app/auth/auth.service.ts) l'initialise avant le démarrage de l'application
+  (`provideAppInitializer`), lit les rôles du jeton et le renouvelle quand il va expirer.
+- **Jeton sur les appels** : [`authInterceptor`](ebank-frontend/src/app/auth/auth.interceptor.ts) ajoute
+  `Authorization: Bearer ...` aux appels vers la gateway et vers l'assistant, **et seulement à eux** (jamais vers un autre
+  site). Une réponse **401** renvoie vers la page de connexion. Vérifié dans Chrome : la requête `OPTIONS` de pré-vérification CORS
+  n'a pas d'en-tête (c'est normal), la requête `GET /accounts` porte le jeton.
+- **Gardes par rôle** ([`roleGuard`](ebank-frontend/src/app/auth/role.guard.ts)) : les pages `Comptes` et `Assistant`
+  donnent accès aux données de tous les clients, elles sont réservées au **conseiller** ; un client qui ouvre
+  l'adresse reçoit la page « Accès refusé ». La navbar n'affiche que les pages permises et le nom de l'utilisateur
+  avec un bouton **Se déconnecter** (déconnexion Keycloak, retour à la page de connexion).
+
+> Les gardes améliorent l'interface mais ne sont **pas** la sécurité : les droits sont appliqués par les serveurs
+> (403). Les pages `Comptes` et `Assistant` s'appuient sur `ebank-service`, `customer-service` et `ai-agent`, qui seront
+> protégés au dernier commit de cette partie.
+
+| Compte | Ce qu'il voit |
+|---|---|
+| `client1` (rôle `CLIENT`) | Accueil seulement ; `/comptes` → « Accès refusé » |
+| `advisor1` (rôle `ADVISOR`) | Accueil, Comptes, Assistant |
+
+![Un client ouvre /comptes : accès refusé](docs/images/angular-acces-refuse.png)
+
+![Le conseiller : accueil avec Comptes et Assistant](docs/images/angular-accueil-conseiller.png)
+
+![Le conseiller : page Comptes (appel avec le jeton)](docs/images/angular-comptes-conseiller.png)
+
+**Tests** : `cd ebank-frontend; npm test` (31 tests : garde de rôle, intercepteur de jeton, navbar selon le rôle,
+accueil, accès refusé, et les pages existantes traduites en français). Vérification réelle dans Chrome avec le vrai
+Keycloak : redirection vers la connexion, connexion de `client1` puis `advisor1`, pages permises ou refusées,
+déconnexion.
+
+> Les pages `Accounts` et `Chatbot` de la partie 3 s'appellent désormais `Comptes` (`/comptes`) et `Assistant`
+> (`/assistant`) ; les captures de la partie 3 ci-dessus montrent l'ancienne interface en anglais.
+> Le realm Keycloak définit le français comme langue par défaut. Si les données Keycloak sont remises à zéro
+> (`docker compose down`), les identifiants des utilisateurs changent : supprimer aussi `credit-service/data` et
+> `notification-service/data`.
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

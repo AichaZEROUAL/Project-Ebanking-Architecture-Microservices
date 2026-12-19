@@ -22,7 +22,7 @@ export class AccountsService {
 
 function describe(error: HttpErrorResponse): string {
   if (error.status === 0) {
-    return 'The server cannot be reached. Check that the gateway (port 8888) is running.';
+    return 'Le serveur est injoignable. Vérifiez que la gateway (port 8888) est démarrée.';
   }
-  return `The server answered with an error (${error.status} ${error.statusText}).`;
+  return `Le serveur a répondu par une erreur (${error.status} ${error.statusText}).`;
 }

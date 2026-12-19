@@ -47,7 +47,7 @@ describe('Accounts', () => {
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('Aicha');
     expect(rows[0].textContent).toContain('1,234.50 MAD');
-    expect(rows[1].textContent).toContain('Unknown customer (99)');
+    expect(rows[1].textContent).toContain('Client inconnu (99)');
   });
 
   it('shows an error message when the server cannot be reached', async () => {
@@ -56,7 +56,7 @@ describe('Accounts', () => {
     fixture.detectChanges();
 
     expect(page.querySelector('.spinner-border')).toBeNull();
-    expect(page.querySelector('.alert-danger')?.textContent).toContain('cannot be reached');
+    expect(page.querySelector('.alert-danger')?.textContent).toContain('injoignable');
     expect(page.querySelector('table')).toBeNull();
   });
 
@@ -72,7 +72,7 @@ describe('Accounts', () => {
     http.expectOne(`${API_URL}/accounts`).flush([]);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(page.querySelector('.alert-info')?.textContent).toContain('no bank account');
+    expect(page.querySelector('.alert-info')?.textContent).toContain('Aucun compte bancaire');
 
     (page.querySelector('button') as HTMLButtonElement).click();
     http.expectOne(`${API_URL}/accounts`).flush(accounts);

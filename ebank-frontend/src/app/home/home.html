@@ -1,0 +1,20 @@
+<div class="card">
+  <div class="card-body">
+    <h2 class="card-title"><i class="bi bi-person-circle me-2"></i>Bonjour {{ auth.fullName() }}</h2>
+    <p class="mb-2">
+      Vous êtes connecté en tant que <strong>{{ auth.username() }}</strong>.
+    </p>
+    <p class="mb-0">
+      Votre profil :
+      @if (auth.isClient()) {
+        <span class="badge text-bg-primary me-1">Client</span>
+      }
+      @if (auth.isAdvisor()) {
+        <span class="badge text-bg-success me-1">Conseiller</span>
+      }
+      @if (!auth.isClient() && !auth.isAdvisor()) {
+        <span class="badge text-bg-secondary">aucun rôle</span>
+      }
+    </p>
+  </div>
+</div>
