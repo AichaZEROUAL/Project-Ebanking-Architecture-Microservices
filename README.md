@@ -1002,5 +1002,41 @@ vrai navigateur (Chrome, Keycloak, Kafka, services) :
 - Un défaut a été corrigé au passage : le rafraîchissement de la pastille de notifications (toutes les 15 secondes) faisait tourner
   le spinner de la page ; c'est maintenant une requête « de fond » qui n'affiche pas de chargement (tests ajoutés).
 
+## Extension choisie : suivi des demandes via Telegram
+
+Le client consulte depuis le bot **l'état de ses propres demandes**, quel que soit le canal du dépôt (application web ou
+Telegram), avec la décision et son motif.
+
+| Commande | Réponse du bot |
+|---|---|
+| `/mes_demandes` | ses demandes, les plus récentes d'abord (10 au maximum, avec le total) : statut, référence, montant, durée, date, canal et décision |
+| `/statut CR-XXXXXXXX` | le détail d'une de ses demandes |
+
+### Outils MCP (`credit-service`)
+
+`getMyCreditRequests` et `getMyCreditRequest`, réservés au rôle `BOT` comme tout le serveur MCP :
+
+- le client est retrouvé grâce à la **liaison** faite dans Angular, à partir de l'identifiant fourni par Telegram, jamais à
+  partir d'un nom ou d'un identifiant écrit dans le chat ;
+- **seules les demandes de ce client** sont renvoyées ;
+- la référence d'**un autre client** reçoit exactement la même réponse qu'une référence qui n'existe pas : le bot ne permet
+  pas de deviner quelles demandes existent ;
+- les outils ne modifient rien. Ils ne sont pas donnés au modèle de langage : les commandes sont traitées par le code
+  ([`RequestTracking`](ai-agent/src/main/java/org/aichazeroual/aiagent/telegram/RequestTracking.java)).
+
+### Essai réel avec Telegram
+
+`/mes_demandes` puis le détail d'une demande acceptée :
+
+![Telegram : liste de mes demandes et détail d'une demande](docs/images/suivi-telegram-mes-demandes.png)
+
+Détail d'une demande en attente, puis la référence d'un autre client (`CR-AAFPSLY3`, demande de `client2`) et une
+référence inexistante : **même réponse**.
+
+![Telegram : statut en attente, demande d'un autre client et référence inconnue](docs/images/suivi-telegram-statut.png)
+
+**Tests** : 13 tests des outils dans `credit-service` (isolation entre clients, compte non lié ou dissocié, décision et
+motif, limite de 10, références mal formées, aucune modification) et les tests des commandes dans `ai-agent`.
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

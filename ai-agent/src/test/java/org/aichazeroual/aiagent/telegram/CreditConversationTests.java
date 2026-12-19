@@ -54,6 +54,8 @@ class CreditConversationTests {
         Runnable duringSubmit = () -> { };
 
         @Override public LinkResult linkTelegramAccount(long id, String code) { throw new UnsupportedOperationException(); }
+        @Override public org.aichazeroual.aiagent.credit.MyRequestsResult myCreditRequests(long id) { throw new UnsupportedOperationException(); }
+        @Override public org.aichazeroual.aiagent.credit.MyRequestResult myCreditRequest(long id, String reference) { throw new UnsupportedOperationException(); }
 
         @Override public LinkStatus telegramLinkStatus(long id) {
             if (down) throw new CreditServiceUnavailableException("down", null);

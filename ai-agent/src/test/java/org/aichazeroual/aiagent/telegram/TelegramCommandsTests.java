@@ -23,11 +23,12 @@ class TelegramCommandsTests {
 
     CreditGateway credit = mock(CreditGateway.class);
     CreditConversation conversation = mock(CreditConversation.class);
+    RequestTracking tracking = mock(RequestTracking.class);
     TelegramCommands commands;
 
     @BeforeEach
     void setUp() {
-        commands = new TelegramCommands(credit, conversation);
+        commands = new TelegramCommands(credit, conversation, tracking);
     }
 
     @Test
@@ -140,5 +141,35 @@ class TelegramCommandsTests {
     void theHelpMentionsTheCreditCommands() {
         String help = commands.handle(1, "/aide").orElseThrow();
         assertTrue(help.contains("/credit") && help.contains("/annuler"));
+    }
+
+    // ---- tracking ----
+
+    @Test
+    void theTrackingCommandsAreAnsweredByCode_withTheTelegramIdentityOfTheSender() {
+        when(tracking.list(42)).thenReturn("liste");
+        when(tracking.detail(42, "CR-ABCD2345")).thenReturn("détail");
+
+        assertEquals("liste", commands.handle(42, "/mes_demandes").orElseThrow());
+        assertEquals("liste", commands.handle(42, "/demandes").orElseThrow());
+        assertEquals("liste", commands.handle(42, "/mes_demandes@ebank_bot").orElseThrow());
+        assertEquals("détail", commands.handle(42, "/statut CR-ABCD2345").orElseThrow());
+        verifyNoInteractions(credit);
+    }
+
+    @Test
+    void theHelpMentionsTheTrackingCommands() {
+        String help = commands.handle(1, "/aide").orElseThrow();
+        assertTrue(help.contains("/mes_demandes") && help.contains("/statut"));
+    }
+
+    @Test
+    void aTrackingCommandWorksWhileACreditConversationIsActive_andDoesNotDisturbIt() {
+        when(conversation.isActive(42)).thenReturn(true);
+        when(tracking.list(42)).thenReturn("liste");
+
+        assertEquals("liste", commands.handle(42, "/mes_demandes").orElseThrow());
+        verify(conversation, never()).answer(anyLong(), anyString());
+        verify(conversation, never()).cancel(anyLong());
     }
 }

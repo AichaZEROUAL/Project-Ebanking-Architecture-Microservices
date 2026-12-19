@@ -19,9 +19,11 @@ public class TelegramCommands {
     static final String WELCOME = "Bonjour ! Je suis l'assistant e-banking.\n"
             + "Pour associer ce compte Telegram à votre compte E-Bank : générez un code dans l'application web "
             + "(menu « Telegram »), puis envoyez /lier suivi du code, par exemple /lier 123456.\n"
-            + "Ensuite /credit permet de déposer une demande de crédit. Tapez /aide pour la liste des commandes.";
+            + "Ensuite /credit permet de déposer une demande de crédit et /mes_demandes de suivre vos demandes. Tapez /aide pour la liste des commandes.";
     static final String HELP = "Commandes :\n/lier CODE : associer ce compte Telegram à votre compte E-Bank\n"
             + "/credit : déposer une demande de crédit (montant, durée, confirmation)\n"
+            + "/mes_demandes : voir l'état de vos demandes de crédit\n"
+            + "/statut CR-XXXXXXXX : le détail d'une de vos demandes\n"
             + "/annuler : abandonner la demande en cours\n/aide : afficher cette aide";
     static final String LINK_USAGE = "Pour associer votre compte : générez un code dans l'application web "
             + "(menu « Telegram »), puis envoyez /lier suivi du code, par exemple /lier 123456.";
@@ -35,10 +37,12 @@ public class TelegramCommands {
 
     private final CreditGateway credit;
     private final CreditConversation conversation;
+    private final RequestTracking tracking;
 
-    public TelegramCommands(CreditGateway credit, CreditConversation conversation) {
+    public TelegramCommands(CreditGateway credit, CreditConversation conversation, RequestTracking tracking) {
         this.credit = credit;
         this.conversation = conversation;
+        this.tracking = tracking;
     }
 
     /**
@@ -61,6 +65,8 @@ public class TelegramCommands {
             case "aide", "help" -> HELP;
             case "lier", "link" -> link(telegramUserId, argument);
             case "credit" -> conversation.start(telegramUserId);
+            case "mes_demandes", "demandes" -> tracking.list(telegramUserId);
+            case "statut" -> tracking.detail(telegramUserId, argument);
             case "annuler", "cancel" -> conversation.cancel(telegramUserId);
             default -> UNKNOWN;
         });

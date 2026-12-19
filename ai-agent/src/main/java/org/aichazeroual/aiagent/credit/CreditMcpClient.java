@@ -61,6 +61,16 @@ public class CreditMcpClient implements CreditGateway {
                 "durationMonths", durationMonths, "confirmationId", confirmationId)), SubmitResult.class);
     }
 
+    @Override
+    public MyRequestsResult myCreditRequests(long telegramUserId) {
+        return read(call("getMyCreditRequests", Map.of("telegramUserId", telegramUserId)), MyRequestsResult.class);
+    }
+
+    @Override
+    public MyRequestResult myCreditRequest(long telegramUserId, String reference) {
+        return read(call("getMyCreditRequest", Map.of("telegramUserId", telegramUserId, "reference", reference)), MyRequestResult.class);
+    }
+
     private <T> T read(String answer, Class<T> type) {
         try {
             return json.readValue(answer, type);

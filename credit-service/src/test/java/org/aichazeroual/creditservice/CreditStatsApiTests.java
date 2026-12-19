@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @org.springframework.test.context.ActiveProfiles("test")
 class CreditStatsApiTests {
-    static final ZoneId ZONE = ZoneId.systemDefault();
+    static final ZoneId ZONE = ZoneId.of("GMT");   // app.time-zone
     static final LocalDate DAY1 = LocalDate.of(2026, 12, 1);
     static final LocalDate DAY2 = LocalDate.of(2026, 12, 2);
     static final LocalDate DAY3 = LocalDate.of(2026, 12, 3);

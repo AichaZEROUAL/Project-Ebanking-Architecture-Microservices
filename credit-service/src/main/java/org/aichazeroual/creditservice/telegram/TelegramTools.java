@@ -17,6 +17,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Tools of the MCP server of credit-service, called by the Telegram bot. The whole MCP endpoint is reserved to the
@@ -25,6 +28,11 @@ import java.math.BigDecimal;
 @Component
 public class TelegramTools {
     private static final Logger log = LoggerFactory.getLogger(TelegramTools.class);
+    /** At most this number of requests is returned by the list (a Telegram message must stay readable). */
+    public static final int MAX_LISTED = 10;
+    private static final Pattern REFERENCE = Pattern.compile("CR-[A-Z0-9]{8}");
+    static final String NOT_LINKED = "Ce compte Telegram n'est pas associé à un compte E-Bank. Associez-le d'abord avec /lier.";
+    static final String NOT_FOUND = "Aucune demande de ce numéro dans votre compte.";
 
     private final TelegramLinkService links;
     private final CreditRequestService credit;
@@ -85,6 +93,45 @@ public class TelegramTools {
         log.info("Credit request {} filed from Telegram for {}", request.getReference(), customer.username());
         return new SubmitResult(true, request.getReference(), request.getStatus().name(),
                 "Votre demande est enregistrée.");
+    }
+
+    /**
+     * The status of the requests of the customer linked to this Telegram account (extension "suivi Telegram"). Only that
+     * customer's requests are returned, whatever the channel they were filed from: the customer comes from the link
+     * made in Angular, never from the arguments.
+     */
+    @Tool(description = "List the credit requests (status, decision and reason) of the customer linked to a Telegram account, most recent first")
+    public MyRequestsResult getMyCreditRequests(
+            @ToolParam(description = "The Telegram user id of the person writing to the bot") Long telegramUserId) {
+        var link = links.findByTelegramUser(telegramUserId);
+        if (link.isEmpty()) {
+            return new MyRequestsResult(false, NOT_LINKED, 0, List.of());
+        }
+        List<CreditRequest> mine = credit.findOwnedBy(new Requester(link.get().getRequesterId(), link.get().getRequesterUsername()));
+        List<RequestSummary> listed = mine.stream().limit(MAX_LISTED).map(RequestSummary::from).toList();
+        return new MyRequestsResult(true, null, mine.size(), listed);
+    }
+
+    /** One request, only if it belongs to the customer linked to this Telegram account. */
+    @Tool(description = "Show one credit request, by its reference, if it belongs to the customer linked to a Telegram account")
+    public MyRequestResult getMyCreditRequest(
+            @ToolParam(description = "The Telegram user id of the person writing to the bot") Long telegramUserId,
+            @ToolParam(description = "The reference of the request, for example CR-7K3M9QXA") String reference) {
+        var link = links.findByTelegramUser(telegramUserId);
+        if (link.isEmpty()) {
+            return new MyRequestResult(false, false, NOT_LINKED, null);
+        }
+        String wanted = reference == null ? "" : reference.trim().toUpperCase(Locale.ROOT);
+        if (!REFERENCE.matcher(wanted).matches()) {
+            return new MyRequestResult(true, false, NOT_FOUND, null);
+        }
+        String customerId = link.get().getRequesterId();
+        return credit.findOwnedBy(new Requester(customerId, link.get().getRequesterUsername())).stream()
+                .filter(r -> r.getReference().equals(wanted))
+                .findFirst()
+                // a request of another customer gets exactly the answer of a reference that does not exist
+                .map(r -> new MyRequestResult(true, true, null, RequestSummary.from(r)))
+                .orElse(new MyRequestResult(true, false, NOT_FOUND, null));
     }
 
     @Configuration

@@ -20,4 +20,10 @@ public interface CreditGateway {
      * never files a second request: credit-service returns the one already registered.
      */
     SubmitResult submitCreditRequest(long telegramUserId, BigDecimal amount, int durationMonths, String confirmationId);
+
+    /** The requests (status, decision, reason) of the customer linked to this Telegram account. */
+    MyRequestsResult myCreditRequests(long telegramUserId);
+
+    /** One request, only if it belongs to the customer linked to this Telegram account. */
+    MyRequestResult myCreditRequest(long telegramUserId, String reference);
 }

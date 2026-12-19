@@ -1,5 +1,6 @@
 package org.aichazeroual.creditservice.security;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -12,6 +13,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.web.SecurityFilterChain;
 
 import java.time.Clock;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -69,8 +71,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    Clock clock() {
+    Clock clock(@Value("${app.time-zone:}") String timeZone) {
         // the zone turns the dates of the dashboard filter into instants
-        return Clock.systemDefaultZone();
+        return timeZone.isBlank() ? Clock.systemDefaultZone() : Clock.system(ZoneId.of(timeZone.trim()));
     }
 }

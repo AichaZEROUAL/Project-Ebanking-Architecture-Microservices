@@ -170,4 +170,39 @@ class CreditMcpClientTests {
         assertEquals("confirmation-1", broken.arguments.get(0).get("confirmationId"));
         assertEquals("confirmation-1", fresh.arguments.get(0).get("confirmationId"));
     }
+
+    // ---- tracking ----
+
+    @Test
+    void asksTheListOfTheRequestsWithTheTelegramId_andReadsTheDates() {
+        var connection = new FakeConnection("""
+                {"linked":true,"message":null,"total":1,"requests":[{"reference":"CR-ABCD2345","amount":8000.00,"durationMonths":12,
+                 "status":"ACCEPTED","channel":"TELEGRAM","submittedAt":"2026-12-21T21:05:32.661627700Z",
+                 "decidedAt":"2026-12-21T21:07:10Z","decisionReason":"Dossier complet"}]}""");
+        var client = new CreditMcpClient(connections(connection), json);
+
+        MyRequestsResult result = client.myCreditRequests(77L);
+
+        assertTrue(result.linked());
+        assertEquals(1, result.total());
+        RequestSummary r = result.requests().get(0);
+        assertEquals("CR-ABCD2345", r.reference());
+        assertEquals("ACCEPTED", r.status());
+        assertEquals("Dossier complet", r.decisionReason());
+        assertEquals(java.time.Instant.parse("2026-12-21T21:07:10Z"), r.decidedAt());
+        assertEquals(List.of("getMyCreditRequests"), connection.calls);
+        assertEquals(Map.of("telegramUserId", 77L), connection.arguments.get(0));
+    }
+
+    @Test
+    void asksOneRequestByReference() {
+        var connection = new FakeConnection("{\"linked\":true,\"found\":false,\"message\":\"Aucune demande de ce numéro dans votre compte.\",\"request\":null}");
+        var client = new CreditMcpClient(connections(connection), json);
+
+        MyRequestResult result = client.myCreditRequest(77L, "CR-ABCD2345");
+
+        assertFalse(result.found());
+        assertEquals("getMyCreditRequest", connection.calls.get(0));
+        assertEquals(Map.of("telegramUserId", 77L, "reference", "CR-ABCD2345"), connection.arguments.get(0));
+    }
 }
