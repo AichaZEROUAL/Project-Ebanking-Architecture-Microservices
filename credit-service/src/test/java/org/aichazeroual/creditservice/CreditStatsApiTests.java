@@ -30,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "eureka.client.enabled=false"
 })
 @AutoConfigureMockMvc
+@org.springframework.test.context.ActiveProfiles("test")
 class CreditStatsApiTests {
     static final ZoneId ZONE = ZoneId.systemDefault();
     static final LocalDate DAY1 = LocalDate.of(2026, 12, 1);

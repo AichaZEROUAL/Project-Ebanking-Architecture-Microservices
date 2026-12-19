@@ -27,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "eureka.client.enabled=false"
 })
 @AutoConfigureMockMvc
+@org.springframework.test.context.ActiveProfiles("test")
 class CreditRequestApiTests {
 
     @Autowired MockMvc mvc;

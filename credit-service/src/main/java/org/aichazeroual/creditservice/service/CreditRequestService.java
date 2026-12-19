@@ -3,6 +3,7 @@ package org.aichazeroual.creditservice.service;
 import org.aichazeroual.creditservice.domain.Channel;
 import org.aichazeroual.creditservice.domain.CreditRequest;
 import org.aichazeroual.creditservice.domain.CreditStatus;
+import org.aichazeroual.creditservice.outbox.OutboxRecorder;
 import org.aichazeroual.creditservice.repository.CreditRequestRepository;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -29,10 +30,12 @@ public class CreditRequestService {
     private static final Instant NO_LIMIT = Instant.parse("3000-01-01T00:00:00Z");
 
     private final CreditRequestRepository repository;
+    private final OutboxRecorder outbox;
     private final Clock clock;
 
-    public CreditRequestService(CreditRequestRepository repository, Clock clock) {
+    public CreditRequestService(CreditRequestRepository repository, OutboxRecorder outbox, Clock clock) {
         this.repository = repository;
+        this.outbox = outbox;
         this.clock = clock;
     }
 
@@ -40,7 +43,9 @@ public class CreditRequestService {
     public CreditRequest submit(Requester requester, BigDecimal amount, int durationMonths, Channel channel) {
         CreditRequest request = new CreditRequest(newReference(), requester.id(), requester.username(),
                 amount, durationMonths, channel, Instant.now(clock));
-        return repository.save(request);
+        CreditRequest saved = repository.save(request);
+        outbox.recordCreated(saved);   // same transaction: the event exists if and only if the request does
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -73,6 +78,7 @@ public class CreditRequestService {
             throw new CreditRequestAlreadyDecidedException(reference, request.getStatus().name());
         }
         request.decide(decision, reason.trim(), advisor.username(), Instant.now(clock));
+        outbox.recordDecided(request);   // same transaction as the decision
         return request;
     }
 

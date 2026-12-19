@@ -1,6 +1,7 @@
 # Infrastructure of the credit-request part: Kafka (events) and Keycloak (authentication).
 #   docker compose up -d      start (the first start downloads the images)
 #   docker compose down       stop (add -v to forget the Keycloak data too)
+#   docker compose --profile tools up -d kafka-ui   optional web UI to see the topics and messages (port 8090)
 # Secrets come from the .env file (copy .env.example to .env).
 name: ebank
 
@@ -44,6 +45,21 @@ services:
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists \
             --topic "$$topic" --partitions 1 --replication-factor 1
         done
+
+  # Optional (profile "tools", not started by default): browse the topics and the messages in a browser.
+  kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:latest
+    container_name: ebank-kafka-ui
+    profiles: ["tools"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: ebank
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+      DYNAMIC_CONFIG_ENABLED: "false"
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.4

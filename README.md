@@ -451,6 +451,7 @@ Le fichier [`docker-compose.yml`](docker-compose.yml) démarre deux composants d
 | `ebank-kafka` | `apache/kafka:4.4.0` (mode KRaft, un seul nœud) | 9092 | Événements de crédit |
 | `ebank-kafka-init` | idem (tâche unique) | | Crée les deux topics puis s'arrête |
 | `ebank-keycloak` | `quay.io/keycloak/keycloak:26.8.4` | 8180 | Authentification OpenID Connect / OAuth 2.0 |
+| `ebank-kafka-ui` (optionnel) | `ghcr.io/kafbat/kafka-ui` | 8090 | Interface web pour voir les topics et les messages |
 
 **Lancement** (Docker Desktop doit être démarré) :
 
@@ -460,7 +461,7 @@ docker compose up -d
 docker compose ps
 ```
 
-Le premier démarrage télécharge les images. `.env` contient le mot de passe de l'administrateur Keycloak et le
+Le premier démarrage télécharge les images. L'interface Kafka est optionnelle : `docker compose --profile tools up -d kafka-ui`, puis `http://localhost:8090`. `.env` contient le mot de passe de l'administrateur Keycloak et le
 secret du client `ebank-bot`. Arrêt : `docker compose stop` (ou `down`, avec `-v` pour oublier les données Keycloak).
 
 ### Configuration de Kafka
@@ -536,7 +537,7 @@ refléter :
 - un conseiller qui dépose une demande : **403** ;
 - le propriétaire d'une demande est l'identité du jeton (`sub`, jamais un champ du corps de la requête).
 
-**Tests** : `cd credit-service; ./mvnw test` (25 tests avec le vrai filtre de sécurité, dont 7 pour les statistiques).
+**Tests** : `cd credit-service; ./mvnw test` (32 tests : API et droits avec le vrai filtre de sécurité, statistiques, événements Kafka).
 
 Le service est enregistré dans Eureka (avec la gateway qui lui route les requêtes) :
 
@@ -592,6 +593,67 @@ jour inclus, période invalide, droits.
 (`27/27 scenarios as expected`) : un client est refusé, les totaux sont cohérents avec la liste complète, une
 période passée donne 0, un nouveau dépôt ajoute une demande en attente, puis la décision du conseiller la
 fait passer de « en attente » à « refusée ».
+
+## Étape 4 : événements Kafka du `credit-service`
+
+Le `credit-service` publie un événement sur Kafka **à la création** d'une demande (quel que soit le canal) puis **à
+la décision** du conseiller.
+
+| Topic | Événement | Clé du message |
+|---|---|---|
+| `credit.request.created` | `CREDIT_REQUEST_CREATED` | référence de la demande |
+| `credit.request.decided` | `CREDIT_REQUEST_DECIDED` | référence de la demande |
+
+Chaque événement porte un **`eventId` unique** (UUID). Exemple, lu avec `kafka-console-consumer` sur le vrai Kafka :
+
+```
+CR-N88HQVNT  {"eventId":"e305aaf4-...","eventType":"CREDIT_REQUEST_CREATED","occurredAt":"2026-12-21T17:07:38.774754Z",
+              "reference":"CR-N88HQVNT","requesterId":"aabcebc0-...","requesterUsername":"client1","amount":25000,
+              "durationMonths":24,"channel":"ANGULAR","status":"PENDING"}
+CR-N88HQVNT  {"eventId":"a8f87579-...","eventType":"CREDIT_REQUEST_DECIDED", ..., "decision":"ACCEPTED","reason":"...","decidedBy":"advisor1"}
+```
+
+### Publier « après l'enregistrement en base » : le pattern *outbox*
+
+Envoyer le message directement depuis le code d'enregistrement poserait deux problèmes : un message envoyé pour une
+transaction ensuite annulée, ou une demande enregistrée dont l'événement est perdu parce que Kafka est arrêté. Le
+service utilise donc une **table d'envoi** (`outbox_event`) :
+
+1. dans **la même transaction** que la demande ou la décision, l'événement est écrit dans `outbox_event`
+   ([`OutboxRecorder`](credit-service/src/main/java/org/aichazeroual/creditservice/outbox/OutboxRecorder.java)) ;
+   la demande et son événement existent donc ensemble, ou pas du tout ;
+2. **après le commit**, un
+   [`OutboxPublisher`](credit-service/src/main/java/org/aichazeroual/creditservice/outbox/OutboxPublisher.java)
+   (toutes les 500 ms) envoie les événements en attente à Kafka, **dans l'ordre**, avec la référence comme clé,
+   puis les marque comme envoyés.
+
+Si Kafka est arrêté, **le client n'est pas affecté** : la demande est enregistrée normalement et l'événement attend
+dans la table (un seul avertissement dans les logs) ; il est envoyé dès que Kafka revient, sans perte et sans
+dépasser les événements suivants. La livraison est « au moins une fois » : un arrêt du service entre l'envoi et le
+marquage renverrait l'événement, c'est pourquoi les consommateurs ignorent les doublons grâce à l'`eventId`
+(`notification-service`, étape suivante). Un seul partition par topic conserve l'ordre global.
+
+### Les événements dans Kafka
+
+Vus avec l'interface optionnelle Kafka UI : les deux topics, puis les messages de `credit.request.created`, dont la
+**clé est la référence** de la demande.
+
+![Kafka UI : les topics credit.request.created et credit.request.decided](docs/images/kafka-topics.png)
+
+![Kafka UI : messages du topic credit.request.created, clé = référence](docs/images/kafka-created-messages.png)
+
+### Vérification
+
+- **Tests** (`CreditEventsTests`, Kafka simulé) : contenu et clé de l'événement, rien n'est envoyé par la requête
+  elle-même, l'événement `decided` part après `created`, `eventId` uniques, un appel refusé (409, 400, 403) ne publie
+  rien, **panne de Kafka puis reprise sans perte**, ordre conservé après une panne.
+- **Vrai Kafka** (`docker compose`, topics lus avec `kafka-console-consumer`) : les messages ont la référence pour
+  clé. Panne simulée avec `docker stop ebank-kafka` : un dépôt répond **201 en 0,02 s** et une décision **200 en
+  0,05 s**, le log indique `Kafka is not available, 2 event(s) wait in the outbox` ; après `docker start`, le log
+  indique `Kafka is available again: 2 waiting event(s) sent` et les deux événements sont dans les topics.
+
+Configuration (`credit-service/src/main/resources/application.properties`) : `spring.kafka.bootstrap-servers=localhost:9092`,
+`acks=all`, délais courts pour détecter vite une panne (3 s).
 
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
