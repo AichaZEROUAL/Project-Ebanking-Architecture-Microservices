@@ -35,6 +35,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/credit-requests/mine").hasRole("CLIENT")
                         // advisor
                         .requestMatchers(HttpMethod.GET, "/credit-requests").hasRole("ADVISOR")
+                        .requestMatchers(HttpMethod.GET, "/credit-requests/stats").hasRole("ADVISOR")   // before the rule on one request
                         .requestMatchers(HttpMethod.POST, "/credit-requests/*/decision").hasRole("ADVISOR")
                         // one request: customer (own request only, checked by the service) or advisor
                         .requestMatchers(HttpMethod.GET, "/credit-requests/*").hasAnyRole("CLIENT", "ADVISOR")
@@ -63,6 +64,7 @@ public class SecurityConfig {
 
     @Bean
     Clock clock() {
-        return Clock.systemUTC();
+        // the zone turns the dates of the dashboard filter into instants
+        return Clock.systemDefaultZone();
     }
 }

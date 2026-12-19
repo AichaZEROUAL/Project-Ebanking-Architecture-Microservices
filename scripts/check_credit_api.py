@@ -79,5 +79,28 @@ check("S12 advisor accepts with a reason", code, 200, done.get("status", "") if 
 check("S13 a decided request cannot be decided again", call("POST", f"/credit-requests/{ref}/decision", advisor, {"decision": "REFUSED", "reason": "changed"})[0], 409)
 check("S14 client1 sees the decision and the reason", call("GET", f"/credit-requests/{ref}", client1)[1].get("decisionReason"), "Sufficient income")
 
+print("\nAdvisor dashboard")
+check("S15 client1 asks for the dashboard", call("GET", "/credit-requests/stats", client1)[0], 403)
+check("S16 no token on the dashboard", call("GET", "/credit-requests/stats")[0], 401)
+code, before = call("GET", "/credit-requests/stats", advisor)
+check("S17 advisor reads the dashboard", code, 200,
+      f"pending={before.get('pending')} accepted={before.get('accepted')} refused={before.get('refused')} avg={before.get('averageDecisionDelaySeconds')}s")
+all_requests = call("GET", "/credit-requests", advisor)[1]
+check("    total = pending + accepted + refused = number of requests",
+      before["total"] == before["pending"] + before["accepted"] + before["refused"] == len(all_requests), True)
+check("    the request accepted above is counted", before["accepted"] >= 1, True)
+check("    average delay is given (decided requests exist)", before["averageDecisionDelaySeconds"] is not None, True)
+check("    a period in the past has no request", call("GET", "/credit-requests/stats?from=2000-01-01&to=2000-12-31", advisor)[1]["total"], 0)
+check("    a very wide period gives the same total", call("GET", "/credit-requests/stats?from=2000-01-01&to=2999-12-31", advisor)[1]["total"], before["total"])
+check("    a start after the end is rejected", call("GET", "/credit-requests/stats?from=2026-12-31&to=2026-01-01", advisor)[0], 400)
+
+code, new = call("POST", "/credit-requests", client2, {"amount": 5000, "durationMonths": 12})
+mid = call("GET", "/credit-requests/stats", advisor)[1]
+check("S18 a new filing adds one pending request", (mid["pending"], mid["total"]), (before["pending"] + 1, before["total"] + 1))
+call("POST", f"/credit-requests/{new['reference']}/decision", advisor, {"decision": "REFUSED", "reason": "Debt ratio too high"})
+after = call("GET", "/credit-requests/stats", advisor)[1]
+check("S19 its decision moves it from pending to refused",
+      (after["pending"], after["refused"], after["total"]), (before["pending"], before["refused"] + 1, before["total"] + 1))
+
 print(f"\n{sum(results)}/{len(results)} scenarios as expected")
 sys.exit(0 if all(results) else 1)

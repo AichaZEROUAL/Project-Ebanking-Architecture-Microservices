@@ -4,7 +4,9 @@ import jakarta.validation.Valid;
 import org.aichazeroual.creditservice.domain.Channel;
 import org.aichazeroual.creditservice.domain.CreditStatus;
 import org.aichazeroual.creditservice.service.CreditRequestService;
+import org.aichazeroual.creditservice.service.CreditStats;
 import org.aichazeroual.creditservice.service.Requester;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -51,6 +54,16 @@ public class CreditRequestController {
     @GetMapping
     public List<CreditRequestResponse> all(@RequestParam(required = false) CreditStatus status) {
         return service.findAll(status).stream().map(CreditRequestResponse::from).toList();
+    }
+
+    /**
+     * Advisor dashboard: pending / accepted / refused requests and the average delay between filing and decision,
+     * for the requests filed between {@code from} and {@code to} (yyyy-MM-dd, both optional and included).
+     */
+    @GetMapping("/stats")
+    public CreditStats stats(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return service.stats(from, to);
     }
 
     @GetMapping("/{reference}")

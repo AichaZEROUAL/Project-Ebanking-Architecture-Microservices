@@ -523,6 +523,7 @@ et la gateway lui route `/credit-requests/**`.
 | GET | `/credit-requests/mine` | `CLIENT` | Ses propres demandes |
 | GET | `/credit-requests/{reference}` | `CLIENT` (la sienne) ou `ADVISOR` | Une demande |
 | GET | `/credit-requests?status=` | `ADVISOR` | Toutes les demandes |
+| GET | `/credit-requests/stats?from=&to=` | `ADVISOR` | Indicateurs du tableau de bord (étape 3) |
 | POST | `/credit-requests/{reference}/decision` | `ADVISOR` | `{decision: ACCEPTED/REFUSED, reason}` |
 
 **Sécurité** ([`SecurityConfig`](credit-service/src/main/java/org/aichazeroual/creditservice/security/SecurityConfig.java)) :
@@ -535,7 +536,7 @@ refléter :
 - un conseiller qui dépose une demande : **403** ;
 - le propriétaire d'une demande est l'identité du jeton (`sub`, jamais un champ du corps de la requête).
 
-**Tests** : `cd credit-service; ./mvnw test` (18 tests, dont 17 sur l'API avec le vrai filtre de sécurité).
+**Tests** : `cd credit-service; ./mvnw test` (25 tests avec le vrai filtre de sécurité, dont 7 pour les statistiques).
 
 Le service est enregistré dans Eureka (avec la gateway qui lui route les requêtes) :
 
@@ -548,7 +549,7 @@ Le service est enregistré dans Eureka (avec la gateway qui lui route les requê
 python scripts/check_credit_api.py
 ```
 
-Résultat obtenu : `16/16 scenarios as expected`
+Résultat obtenu : `27/27 scenarios as expected` (scénarios S1 à S14 ci-dessus, tableau de bord S15 à S19 à l'étape suivante)
 
 ```
 [OK] S1  no token                                               -> 401
@@ -561,6 +562,36 @@ Résultat obtenu : `16/16 scenarios as expected`
 [OK] S13 a decided request cannot be decided again              -> 409
 ...
 ```
+
+## Étape 3 : statistiques du tableau de bord conseiller
+
+`GET /credit-requests/stats` (rôle `ADVISOR` uniquement : **403** pour un client, **401** sans jeton) calcule les
+indicateurs du tableau de bord pour les demandes **déposées** dans une période :
+
+```
+GET /credit-requests/stats?from=2026-12-01&to=2026-12-31
+{ "from": "...", "to": "...",
+  "total": 4, "pending": 2, "accepted": 1, "refused": 1,
+  "averageDecisionDelaySeconds": 7200,
+  "byChannel": { "ANGULAR": 2, "TELEGRAM": 2 } }
+```
+
+- **Compteurs** : demandes en attente, acceptées et refusées. Les demandes des **deux canaux** (Angular et Telegram)
+  alimentent les mêmes chiffres ; `byChannel` montre leur origine.
+- **Délai moyen** : moyenne, en secondes, du temps entre le dépôt et la décision, calculée sur les demandes
+  **déjà traitées** uniquement (une demande en attente n'a pas de délai) ; `null` si aucune n'est traitée.
+- **Filtre de période** : `from` et `to` (format `yyyy-MM-dd`) portent sur la date de dépôt, tous deux **inclus**
+  (le dernier jour va jusqu'à 23:59:59), tous deux facultatifs ; fuseau horaire du serveur. Une période
+  inversée ou une date invalide donne **400**.
+
+**Tests** (`CreditStatsApiTests`, avec des horaires choisis) : base vide, compteurs et délai moyen exact
+(1 h et 3 h donnent 7200 s, les demandes en attente ne comptent pas), canaux mélangés, filtre de période, dernier
+jour inclus, période invalide, droits.
+
+**Avec les vrais jetons** : le script `python scripts/check_credit_api.py` vérifie aussi le tableau de bord
+(`27/27 scenarios as expected`) : un client est refusé, les totaux sont cohérents avec la liste complète, une
+période passée donne 0, un nouveau dépôt ajoute une demande en attente, puis la décision du conseiller la
+fait passer de « en attente » à « refusée ».
 
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.
