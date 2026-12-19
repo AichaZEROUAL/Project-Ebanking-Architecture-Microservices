@@ -919,5 +919,88 @@ Angular a affiché la liaison toute seule.
 
 ![Page Telegram après la liaison](docs/images/telegram-liaison-angular.png)
 
+## Étape 10 : déposer une demande depuis Telegram (via MCP)
+
+Une fois son compte lié (étape 9), le client envoie **`/credit`** à son bot. Le bot recueille le montant et la durée,
+**récapitule**, puis attend un **« oui » explicite** avant d'appeler l'outil MCP `submitCreditRequest` de
+`credit-service`, et renvoie la **référence** de la demande.
+
+### La confirmation est dans le code, pas dans l'IA
+
+La conversation est un **automate d'états** écrit en code
+([`CreditConversation`](ai-agent/src/main/java/org/aichazeroual/aiagent/telegram/CreditConversation.java)) : montant,
+durée, récapitulatif, confirmation. L'IA n'intervient pas et ne voit jamais ces outils. Rien n'est envoyé à
+`credit-service` avant le « oui » :
+
+| Situation | Résultat |
+|---|---|
+| « non », « annuler » ou `/annuler`, à n'importe quelle étape | « Demande annulée. Aucune demande n'a été enregistrée. » |
+| Réponse autre qu'un « oui » explicite (« peut-être », « ok », « 👍 »...) | le bot redemande, **rien n'est enregistré** |
+| Le client s'arrête (conversation interrompue) | **aucune demande créée** |
+| Récapitulatif non confirmé en **10 minutes** | il expire : un « oui » oublié bien plus tard ne peut pas le valider |
+| Deux « oui » au même moment | **une seule demande** (le second reçoit « en cours d'enregistrement ») |
+| `credit-service` arrêté au moment du « oui » | « la demande n'a PAS été enregistrée », le client peut répondre « oui » pour réessayer |
+| Compte Telegram non lié | le bot refuse dès `/credit` et explique comment le lier |
+
+Le bot comprend plusieurs écritures : `15000`, `15 000`, `15000,50`, `15.000,50`, `15 000 MAD` ; `36`, `36 mois`, `3 ans`. Les
+limites sont les mêmes que dans le formulaire web (1 à 10 000 000 MAD, 1 à 360 mois).
+
+### L'outil MCP `submitCreditRequest` (`credit-service`)
+
+- **Identité** : le client est retrouvé grâce à la **liaison** faite dans Angular, à partir de l'identifiant Telegram fourni
+  par Telegram ; il n'est jamais lu dans le texte ou dans les arguments.
+- **Mêmes règles que le web** : même validation, même service, même référence, statut **En attente**, canal **`TELEGRAM`**,
+  même événement Kafka `credit.request.created` (avec le canal `TELEGRAM`). La demande apparaît dans l'espace Angular du client.
+- **Idempotent** : le bot envoie un identifiant de confirmation propre à chaque récapitulatif. Deux appels avec le même
+  identifiant (réessai après une réponse perdue, ou appels simultanés) **ne créent qu'une demande** : la contrainte d'unicité
+  en base règle le cas de deux appels au même instant.
+- Accessible **uniquement au rôle `BOT`** (compte de service Keycloak du bot), comme tout le serveur MCP.
+
+### Essai réel avec Telegram
+
+Essai 1 : `/credit`, 15000, 36, le récapitulatif s'affiche, « peut-êtr » (une faute de frappe) est refusé, « non » annule.
+Aucune demande n'est créée.
+
+![Telegram : récapitulatif, réponse refusée, annulation](docs/images/telegram-credit-annule.png)
+
+Essai 2 : `/credit`, 8000, 12, « oui » : la demande est enregistrée et la référence est renvoyée.
+
+![Telegram : confirmation et référence de la demande](docs/images/telegram-credit-depose.png)
+
+Contrôle sur les services : `client1` n'avait qu'**une seule** demande (`CR-6YNBCW5P`, 8 000 MAD, 12 mois, **canal Telegram**) ;
+l'essai annulé n'a rien créé ; l'événement Kafka `credit.request.created` de cette demande porte `"channel":"TELEGRAM"`.
+
+### Démonstration : deux dépôts du même compte, un par canal
+
+Le même compte `client1` dépose une demande depuis **Angular** (`CR-XST7Z2QZ`, 20 000 MAD sur 48 mois, en plus de celle de
+Telegram), puis `advisor1` ouvre son espace, retrouve **les deux demandes** et traite celle de Telegram. Vérifié dans un
+vrai navigateur (Chrome, Keycloak, Kafka, services) :
+
+1. `client1` dépose la demande depuis Angular.
+2. `advisor1` voit les deux demandes, avec leur canal (Application web et Telegram).
+3. `advisor1` accepte celle de **Telegram** avec un motif.
+4. Le **tableau de bord** est mis à jour : 1 en attente, 1 acceptée, 2 au total, délai moyen 1 min 55 s, canal de dépôt
+   « Application web : 1, Telegram : 1 ».
+5. `client1` reçoit la notification (pastille « 1 ») et voit dans « Mes demandes » le statut **Acceptée** de la demande
+   Telegram avec le motif, l'autre restant **En attente**.
+
+![Le client dépose une demande depuis Angular](docs/images/demo-client-depot-angular.png)
+
+![Le conseiller retrouve les deux demandes, de deux canaux](docs/images/demo-conseiller-deux-canaux.png)
+
+![Tableau de bord : un dépôt par canal, une demande acceptée](docs/images/demo-tableau-de-bord-canaux.png)
+
+![Espace client : la demande Telegram est acceptée, l'autre en attente](docs/images/demo-client-deux-demandes.png)
+
+### Vérification automatique
+
+- `credit-service` : 67 tests (13 pour l'outil : identité tirée de la liaison, canal Telegram, événement Kafka, refus sans liaison,
+  mêmes limites que le web, **idempotence y compris avec 8 appels simultanés**, identifiant d'un autre client refusé).
+- `ai-agent` : 53 tests (24 pour la conversation : confirmation explicite, interruption, annulation, expiration à 10 minutes,
+  « oui » ambigus refusés, double « oui », erreur de service avec réessai sous le même identifiant, formats du montant et de la durée).
+- Angular : 109 tests.
+- Un défaut a été corrigé au passage : le rafraîchissement de la pastille de notifications (toutes les 15 secondes) faisait tourner
+  le spinner de la page ; c'est maintenant une requête « de fond » qui n'affiche pas de chargement (tests ajoutés).
+
 > Les secrets de la partie 2 (clés API, tokens de bots) vont dans `secrets.properties` ou `.env`,
 > déjà ignorés par git.

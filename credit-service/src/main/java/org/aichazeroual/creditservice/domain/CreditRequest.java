@@ -58,6 +58,14 @@ public class CreditRequest {
 
     private String decidedBy;
 
+    /**
+     * Identifies one filing attempt of a channel that may repeat a call (the Telegram bot retries when the answer is
+     * lost): a second call with the same key returns the request already registered instead of creating another one.
+     * Null for the filings that cannot be repeated (Angular).
+     */
+    @Column(unique = true, updatable = false, length = 100)
+    private String idempotencyKey;
+
     protected CreditRequest() {
         // for JPA
     }
@@ -72,6 +80,11 @@ public class CreditRequest {
         this.channel = channel;
         this.submittedAt = submittedAt;
         this.status = CreditStatus.PENDING;
+    }
+
+    public CreditRequest withIdempotencyKey(String key) {
+        this.idempotencyKey = key;
+        return this;
     }
 
     /** Records the advisor's decision. A decided request keeps its decision: it can not be decided again. */
@@ -100,4 +113,5 @@ public class CreditRequest {
     public Instant getDecidedAt() { return decidedAt; }
     public String getDecisionReason() { return decisionReason; }
     public String getDecidedBy() { return decidedBy; }
+    public String getIdempotencyKey() { return idempotencyKey; }
 }

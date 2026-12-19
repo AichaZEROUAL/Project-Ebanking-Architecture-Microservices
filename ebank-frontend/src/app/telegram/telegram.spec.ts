@@ -65,6 +65,7 @@ describe('Telegram (linking of the Telegram account)', () => {
 
     expect(plain(page.querySelector('#linked-card')?.textContent)).toContain('Un compte Telegram est associé depuis le 21/12/2026');
     expect(page.querySelector('#just-linked')).toBeNull();   // already linked before: no "just linked" message
+    expect(plain(page.querySelector('#credit-hint')?.textContent)).toContain('envoyez /credit à votre bot');
   });
 
   it('shows the code, the command to send to the bot and the time left', async () => {

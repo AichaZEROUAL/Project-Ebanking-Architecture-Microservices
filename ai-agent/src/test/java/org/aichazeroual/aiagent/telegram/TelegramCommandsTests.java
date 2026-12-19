@@ -22,11 +22,12 @@ import static org.mockito.Mockito.when;
 class TelegramCommandsTests {
 
     CreditGateway credit = mock(CreditGateway.class);
+    CreditConversation conversation = mock(CreditConversation.class);
     TelegramCommands commands;
 
     @BeforeEach
     void setUp() {
-        commands = new TelegramCommands(credit);
+        commands = new TelegramCommands(credit, conversation);
     }
 
     @Test
@@ -97,5 +98,47 @@ class TelegramCommandsTests {
         assertEquals(TelegramCommands.UNKNOWN, commands.handle(1, "/supprimer tout").orElseThrow());
         assertEquals(TelegramCommands.UNKNOWN, commands.handle(1, "/").orElseThrow());
         verifyNoInteractions(credit);
+    }
+
+    // ---- credit conversation ----
+
+    @Test
+    void creditStartsTheConversation_andAnnulerDropsIt() {
+        when(conversation.start(42)).thenReturn("Quel montant ?");
+        when(conversation.cancel(42)).thenReturn("Demande annulée.");
+
+        assertEquals("Quel montant ?", commands.handle(42, "/credit").orElseThrow());
+        assertEquals("Demande annulée.", commands.handle(42, "/annuler").orElseThrow());
+        assertEquals("Quel montant ?", commands.handle(42, "/credit@ebank_bot").orElseThrow());
+    }
+
+    @Test
+    void whileAConversationIsActive_theMessagesAreItsAnswers_notTheAssistants() {
+        when(conversation.isActive(42)).thenReturn(true);
+        when(conversation.answer(42, "15000")).thenReturn("Sur quelle durée ?");
+
+        assertEquals("Sur quelle durée ?", commands.handle(42, "  15000 ").orElseThrow());
+    }
+
+    @Test
+    void withoutAConversation_anOrdinaryMessageStillGoesToTheAssistant() {
+        when(conversation.isActive(42)).thenReturn(false);
+
+        assertEquals(Optional.empty(), commands.handle(42, "Quels sont les clients ?"));
+        verify(conversation, never()).answer(anyLong(), anyString());
+    }
+
+    @Test
+    void anotherCommandDoesNotDisturbTheConversation() {
+        commands.handle(42, "/aide");
+
+        verify(conversation, never()).cancel(anyLong());
+        verify(conversation, never()).start(anyLong());
+    }
+
+    @Test
+    void theHelpMentionsTheCreditCommands() {
+        String help = commands.handle(1, "/aide").orElseThrow();
+        assertTrue(help.contains("/credit") && help.contains("/annuler"));
     }
 }

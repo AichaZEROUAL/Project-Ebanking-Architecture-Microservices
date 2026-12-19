@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 import { AuthService } from './auth/auth.service';
+import { LoadingService } from './services/loading.service';
 import { API_URL } from './config';
 import { fakeAuth } from './testing/fake-auth';
 import { httpTestProviders } from './testing/http-test-setup';
@@ -59,6 +60,16 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(page.querySelector('#unread-badge')?.textContent).toBe('3');
+  });
+
+  it('refreshes the bell without turning the spinner of the page', async () => {
+    const { fixture, http } = create(['CLIENT']);
+    await tick();
+    const loading = TestBed.inject(LoadingService);
+
+    expect(loading.isLoading()).toBe(false);   // the call of the bell is in progress, in the background
+    unreadCall(http).flush({ unread: 1 });
+    await fixture.whenStable();
   });
 
   it('shows no badge when every notification has been read', async () => {

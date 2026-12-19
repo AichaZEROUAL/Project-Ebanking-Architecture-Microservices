@@ -19,9 +19,10 @@ public class TelegramCommands {
     static final String WELCOME = "Bonjour ! Je suis l'assistant e-banking.\n"
             + "Pour associer ce compte Telegram à votre compte E-Bank : générez un code dans l'application web "
             + "(menu « Telegram »), puis envoyez /lier suivi du code, par exemple /lier 123456.\n"
-            + "Tapez /aide pour la liste des commandes.";
+            + "Ensuite /credit permet de déposer une demande de crédit. Tapez /aide pour la liste des commandes.";
     static final String HELP = "Commandes :\n/lier CODE : associer ce compte Telegram à votre compte E-Bank\n"
-            + "/aide : afficher cette aide";
+            + "/credit : déposer une demande de crédit (montant, durée, confirmation)\n"
+            + "/annuler : abandonner la demande en cours\n/aide : afficher cette aide";
     static final String LINK_USAGE = "Pour associer votre compte : générez un code dans l'application web "
             + "(menu « Telegram »), puis envoyez /lier suivi du code, par exemple /lier 123456.";
     static final String CODE_FORMAT = "Le code doit contenir exactement 6 chiffres. Exemple : /lier 123456";
@@ -33,9 +34,11 @@ public class TelegramCommands {
     private static final Pattern CODE = Pattern.compile("\\d{6}");
 
     private final CreditGateway credit;
+    private final CreditConversation conversation;
 
-    public TelegramCommands(CreditGateway credit) {
+    public TelegramCommands(CreditGateway credit, CreditConversation conversation) {
         this.credit = credit;
+        this.conversation = conversation;
     }
 
     /**
@@ -45,7 +48,8 @@ public class TelegramCommands {
     public Optional<String> handle(long telegramUserId, String text) {
         String trimmed = text.trim();
         if (!trimmed.startsWith("/")) {
-            return Optional.empty();
+            // while a credit request is being filed, the messages are the answers to its questions (never the assistant's)
+            return conversation.isActive(telegramUserId) ? Optional.of(conversation.answer(telegramUserId, trimmed)) : Optional.empty();
         }
         Matcher m = COMMAND.matcher(trimmed);
         if (!m.matches()) {
@@ -56,6 +60,8 @@ public class TelegramCommands {
             case "start" -> WELCOME;
             case "aide", "help" -> HELP;
             case "lier", "link" -> link(telegramUserId, argument);
+            case "credit" -> conversation.start(telegramUserId);
+            case "annuler", "cancel" -> conversation.cancel(telegramUserId);
             default -> UNKNOWN;
         });
     }

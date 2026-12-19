@@ -16,6 +16,8 @@ public interface CreditRequestRepository extends JpaRepository<CreditRequest, Lo
 
     boolean existsByReference(String reference);
 
+    Optional<CreditRequest> findByIdempotencyKey(String idempotencyKey);
+
     List<CreditRequest> findByRequesterIdOrderBySubmittedAtDesc(String requesterId);
 
     List<CreditRequest> findAllByOrderBySubmittedAtDesc();

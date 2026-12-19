@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Business rules of the credit requests, shared by every channel (Angular, Telegram). */
 @Service
@@ -46,6 +47,31 @@ public class CreditRequestService {
         CreditRequest saved = repository.save(request);
         outbox.recordCreated(saved);   // same transaction: the event exists if and only if the request does
         return saved;
+    }
+
+    /**
+     * Same as {@link #submit}, but safe to repeat: when a request with this key already exists it is returned and
+     * nothing new is created. Two calls at the same moment end with one request (unique key: the second one fails
+     * with a DataIntegrityViolationException, after which {@link #findByIdempotencyKey} gives the winner).
+     */
+    public CreditRequest submitOnce(Requester requester, BigDecimal amount, int durationMonths, Channel channel, String key) {
+        Optional<CreditRequest> existing = repository.findByIdempotencyKey(key);
+        if (existing.isPresent()) {
+            if (!existing.get().getRequesterId().equals(requester.id())) {
+                throw new IllegalArgumentException("This idempotency key belongs to another customer");
+            }
+            return existing.get();
+        }
+        CreditRequest request = new CreditRequest(newReference(), requester.id(), requester.username(),
+                amount, durationMonths, channel, Instant.now(clock)).withIdempotencyKey(key);
+        CreditRequest saved = repository.saveAndFlush(request);
+        outbox.recordCreated(saved);
+        return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<CreditRequest> findByIdempotencyKey(String key) {
+        return repository.findByIdempotencyKey(key);
     }
 
     @Transactional(readOnly = true)

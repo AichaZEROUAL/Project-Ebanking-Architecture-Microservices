@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -45,9 +46,24 @@ public class CreditMcpClient implements CreditGateway {
 
     @Override
     public LinkResult linkTelegramAccount(long telegramUserId, String code) {
-        String answer = call("linkTelegramAccount", Map.of("telegramUserId", telegramUserId, "code", code));
+        return read(call("linkTelegramAccount", Map.of("telegramUserId", telegramUserId, "code", code)), LinkResult.class);
+    }
+
+    @Override
+    public LinkStatus telegramLinkStatus(long telegramUserId) {
+        return read(call("telegramLinkStatus", Map.of("telegramUserId", telegramUserId)), LinkStatus.class);
+    }
+
+    /** Safe to repeat after a failure: the confirmation id makes credit-service file one request only. */
+    @Override
+    public SubmitResult submitCreditRequest(long telegramUserId, BigDecimal amount, int durationMonths, String confirmationId) {
+        return read(call("submitCreditRequest", Map.of("telegramUserId", telegramUserId, "amount", amount,
+                "durationMonths", durationMonths, "confirmationId", confirmationId)), SubmitResult.class);
+    }
+
+    private <T> T read(String answer, Class<T> type) {
         try {
-            return json.readValue(answer, LinkResult.class);
+            return json.readValue(answer, type);
         } catch (RuntimeException e) {
             throw new CreditServiceUnavailableException("Unreadable answer of credit-service", e);
         }

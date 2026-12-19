@@ -128,4 +128,46 @@ class CreditMcpClientTests {
 
         assertThrows(CreditServiceUnavailableException.class, () -> client.linkTelegramAccount(1, "123456"));
     }
+
+    // ---- the other tools ----
+
+    @Test
+    void asksTheLinkStatusWithTheTelegramId() {
+        var connection = new FakeConnection("{\"linked\":true,\"username\":\"client1\"}");
+        var client = new CreditMcpClient(connections(connection), json);
+
+        LinkStatus status = client.telegramLinkStatus(77L);
+
+        assertTrue(status.linked());
+        assertEquals("client1", status.username());
+        assertEquals(List.of("telegramLinkStatus"), connection.calls);
+        assertEquals(Map.of("telegramUserId", 77L), connection.arguments.get(0));
+    }
+
+    @Test
+    void filesTheRequestWithTheConfirmationId_andReadsTheReference() {
+        var connection = new FakeConnection("{\"submitted\":true,\"reference\":\"CR-ABCD2345\",\"status\":\"PENDING\",\"message\":\"ok\"}");
+        var client = new CreditMcpClient(connections(connection), json);
+
+        SubmitResult result = client.submitCreditRequest(77L, new java.math.BigDecimal("15000.50"), 36, "confirmation-1");
+
+        assertTrue(result.submitted());
+        assertEquals("CR-ABCD2345", result.reference());
+        assertEquals("submitCreditRequest", connection.calls.get(0));
+        assertEquals(Map.of("telegramUserId", 77L, "amount", new java.math.BigDecimal("15000.50"),
+                "durationMonths", 36, "confirmationId", "confirmation-1"), connection.arguments.get(0));
+    }
+
+    @Test
+    void aRetryAfterAFailureSendsTheSameConfirmationId() {
+        var broken = new FakeConnection(new java.io.IOException("answer lost"));
+        var fresh = new FakeConnection("{\"submitted\":true,\"reference\":\"CR-ABCD2345\",\"status\":\"PENDING\",\"message\":\"ok\"}");
+        var client = new CreditMcpClient(connections(broken, fresh), json);
+
+        client.submitCreditRequest(77L, new java.math.BigDecimal("1000"), 12, "confirmation-1");
+
+        // both attempts carry the same id, so credit-service can not file two requests
+        assertEquals("confirmation-1", broken.arguments.get(0).get("confirmationId"));
+        assertEquals("confirmation-1", fresh.arguments.get(0).get("confirmationId"));
+    }
 }

@@ -1,9 +1,10 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, catchError, of, tap } from 'rxjs';
 import { API_URL } from '../config';
 import { AppNotification } from '../model/credit.model';
 import { DataState } from '../model/data-state.model';
+import { BACKGROUND_REQUEST } from '../interceptors/loading.interceptor';
 import { toDataState } from './http-state';
 
 @Injectable({ providedIn: 'root' })
@@ -19,7 +20,9 @@ export class NotificationsService {
 
   /** Updates the counter. A failure (service stopped) keeps the last known value: the bell must never break the page. */
   refreshUnread(): Observable<{ unread: number }> {
-    return this.http.get<{ unread: number }>(`${API_URL}/notifications/mine/unread-count`).pipe(
+    // a refresh in the background: it must not make the spinner of the page turn
+    const context = new HttpContext().set(BACKGROUND_REQUEST, true);
+    return this.http.get<{ unread: number }>(`${API_URL}/notifications/mine/unread-count`, { context }).pipe(
       tap((r) => this.unread.set(r.unread)),
       catchError(() => of({ unread: this.unread() })),
     );
